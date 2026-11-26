@@ -15,10 +15,16 @@ Berjalan **sepenuhnya di browser** (tanpa server). Bisa dipakai dari komputer ma
 4. **Di HP:** klik **Pratinjau Surat** → surat terbuka di tab baru (cubit layar untuk
    memperbesar). Periksa, lalu tekan **Cetak Surat**, atau **Kembali** untuk mengubah data.
 
-> **Kertas F4:** surat dicetak di kertas A4. Khusus **Surat Ikrar Taukil Wali**, bila isinya
-> terlalu panjang untuk 1 halaman A4, kertas otomatis diganti ke **F4 / Folio (215 × 330 mm)**.
-> Ukuran huruf tidak diubah. Aplikasi akan memberi tahu (tanda biru "Kertas F4") dan
-> mengingatkan sebelum mencetak. Siapkan kertas F4 di printer.
+> **Format Srikandi:** setelah memilih jenis surat, centang **Format Srikandi** (di bawah pilihan jenis surat) bila surat akan
+> ditandatangani elektronik lewat Srikandi. Nomor, tanggal, tanda tangan, dan nama pejabat
+> diganti kode `${nomor_naskah}`, `${tanggal_naskah}`, `${ttd_pengirim}`, `${nama_pengirim}`.
+> Tombol utama berubah menjadi **Unduh PDF**: file PDF langsung terunduh (tanpa dialog cetak),
+> lalu unggah file itu ke Srikandi. Catatan tanda tangan elektronik (BSrE) ditambahkan Srikandi sendiri.
+
+> **Kertas F4:** surat dicetak di kertas A4. Khusus **Surat Ikrar Taukil Wali**,
+> **Rekomendasi Nikah (Model N10)**, dan **Permohonan Dispensasi Nikah**, bila isinya terlalu panjang untuk 1 halaman A4, kertas
+> otomatis diganti ke **F4 / Folio (215 × 330 mm)**. Ukuran huruf tidak diubah. Aplikasi akan
+> memberi tahu (tanda biru "Kertas F4") dan mengingatkan sebelum mencetak. Siapkan kertas F4 di printer.
 
 > Taruh file logo bernama `logo-kemenag.png` di folder ini agar muncul di kop surat.
 > Tanpa file itu, surat tetap tampil (logo kosong).
@@ -38,7 +44,9 @@ kua-longkib/
    ├─ templates.js     # KATALOG SURAT  ← edit di sini untuk menambah surat
    ├─ datepicker.js    # komponen kalender custom (tampil dd/mm/yyyy, nilai ISO)
    ├─ app.js           # logika form
-   └─ surat.js         # logika render surat
+   ├─ surat.js         # logika render surat
+   ├─ pdf.js           # Unduh PDF (Format Srikandi): PDF berisi teks, langsung dari surat
+   └─ logo-pdf.js      # salinan logo untuk PDF
 ```
 
 ## Menambah template surat baru

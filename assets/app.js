@@ -22,6 +22,25 @@
 
   var currentId = null;   // belum ada surat terpilih sampai staf memilih
 
+  // Format Srikandi: surat memuat kode ${nomor_naskah}, ${tanggal_naskah}, ${ttd_pengirim},
+  // dan ${nama_pengirim} (diganti surat.js). Nomor & tanggal surat diisi Srikandi, jadi
+  // kolomnya disembunyikan (lewat kelas form.srikandi) dan tidak wajib diisi.
+  // Centang dilepas setiap kali form dibangun ulang: ganti jenis surat atau "Kosongkan" (buildForm).
+  var optSrikandi = document.getElementById('optSrikandi');
+  var DIISI_SRIKANDI = { nomor: true, tanggal: true };
+  function modeSrikandi() { return optSrikandi.checked; }
+  // Kotak centang aktif -> pratinjau menyorot keempat kode, seperti kolom yang sedang diisi.
+  var FOKUS_SRIKANDI = '__srikandi';
+  function terapkanSrikandi() { form.classList.toggle('srikandi', modeSrikandi()); }
+  optSrikandi.addEventListener('change', function () {
+    terapkanSrikandi();
+    applyMode();   // tombol utama: Cetak Surat <-> Unduh PDF
+    // Fokus diatur di sini juga: Safari tidak memfokuskan kotak centang yang diklik.
+    // Render berikutnya (lewat onEdit) membawa fokus ini.
+    if (modeSrikandi()) fokusKolom = FOKUS_SRIKANDI;
+  });
+  terapkanSrikandi();   // centang yang dipulihkan browser saat halaman dimuat ulang
+
   // --- Mode tampilan ---
   var mqLebar = window.matchMedia('(min-width: 1024px)');
   var mqSentuh = window.matchMedia('(pointer: coarse)');
@@ -88,6 +107,7 @@
       menu.querySelectorAll('.tpl-card').forEach(function (c) { c.classList.toggle('active', c === card); });
       triggerLabel.textContent = tplName(currentId);
       triggerLabel.classList.remove('is-placeholder');
+      form.classList.add('ada-surat');   // pilihan Format Srikandi & bilah tombol (Kosongkan, Cetak) muncul
       buildForm(currentTemplate());
     }
     closeMenu();
@@ -195,6 +215,10 @@
   function buildForm(tpl) {
     var keys = tpl.formFields || [];
     var html = '';
+    if (keys.indexOf('nomor') !== -1 || keys.indexOf('tanggal') !== -1) {
+      // Hanya tampil saat Format Srikandi dicentang, menggantikan kolom Nomor & Tanggal.
+      html += '<p class="catatan-srikandi">Nomor dan tanggal surat diisi oleh Srikandi.</p>';
+    }
     var i = 0;
     while (i < keys.length) {
       var key = keys[i];
@@ -216,6 +240,10 @@
       }
     }
     fieldsEl.innerHTML = html;
+    // Form baru dari awal (ganti jenis surat / Kosongkan): centang Format Srikandi ikut dilepas.
+    optSrikandi.checked = false;
+    terapkanSrikandi();
+    applyMode();                // centang lepas -> tombol kembali "Cetak Surat"
     fokusKolom = null;          // kolom lama sudah tidak ada
     pratinjauKeAtas = true;     // surat baru / dikosongkan: tampilkan dari kop
     // Isian baru muncul dengan memudar singkat (menandai bahwa form sudah berganti).
@@ -304,6 +332,7 @@
       if (key.charAt(0) === '#') return;
       data[key] = readField(FIELDS[key], key);
     });
+    if (modeSrikandi()) data.__srikandi = '1';
     return data;
   }
 
@@ -316,6 +345,7 @@
       var def = FIELDS[key];
       var val = data[key];
       var msg = null;
+      if (data.__srikandi && DIISI_SRIKANDI[key]) { showError(key, null); return; }   // diisi Srikandi
       if (def.required && !val) msg = def.label + ' wajib diisi.';
       else if (def.validate && val) msg = def.validate(val);
       showError(key, msg);
@@ -403,7 +433,7 @@
   // (Klik pada bagian yang tidak bisa difokus, mis. tanggal di kalender, tidak mengubah fokus.)
   form.addEventListener('focusin', function (e) {
     var wrap = e.target.closest('.field');
-    var key = wrap ? wrap.getAttribute('data-field') : null;
+    var key = wrap ? wrap.getAttribute('data-field') : (e.target === optSrikandi ? FOKUS_SRIKANDI : null);
     if (key === fokusKolom) return;
     fokusKolom = key;
     kirim({ kua: 'fokus', fokus: key });
@@ -430,6 +460,10 @@
       document.title = APP_TITLE;
     } else if (m.kua === 'pintasanCetak') {
       cetakLewatPintasan();   // Ctrl+P ditekan saat kursor di panel pratinjau
+    } else if (m.kua === 'pdfSiap') {
+      KUAUtil.unduh(m.bytes, m.nama, 'application/pdf');   // Unduh PDF (Format Srikandi)
+    } else if (m.kua === 'pdfGagal') {
+      window.alert('PDF gagal dibuat. Muat ulang halaman (Ctrl+F5), lalu coba lagi.');
     }
   });
 
@@ -469,17 +503,26 @@
   var IKON_CETAK = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>';
   var IKON_LIHAT = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>';
 
+  var IKON_UNDUH = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>';
+
   var PINTASAN = /Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘ P' : 'Ctrl P';
 
+  // Format Srikandi: tombol utama menjadi "Unduh PDF" (PDF langsung, tanpa dialog cetak).
   function applyMode() {
+    var srk = modeSrikandi();
     if (cetakDariPratinjau()) {
-      btnSubmit.innerHTML = IKON_CETAK + 'Cetak Surat<span class="kbd" aria-hidden="true">' + PINTASAN + '</span>';
+      btnSubmit.innerHTML = (srk ? IKON_UNDUH + 'Unduh PDF' : IKON_CETAK + 'Cetak Surat') +
+        '<span class="kbd" aria-hidden="true">' + PINTASAN + '</span>';
       btnSubmit.setAttribute('aria-keyshortcuts', 'Control+P Meta+P');
-      noteEl.innerHTML = 'Pratinjau di kanan sama dengan hasil cetak. Untuk menyimpan PDF, pilih <strong>Save as PDF</strong> di dialog cetak.';
+      noteEl.innerHTML = srk
+        ? 'Pratinjau di kanan sama dengan isi PDF. Tekan <strong>Unduh PDF</strong>, lalu unggah file-nya ke Srikandi.'
+        : 'Pratinjau di kanan sama dengan hasil cetak. Untuk menyimpan PDF, pilih <strong>Save as PDF</strong> di dialog cetak.';
     } else {
       btnSubmit.innerHTML = IKON_LIHAT + 'Pratinjau Surat';
       btnSubmit.removeAttribute('aria-keyshortcuts');
-      noteEl.innerHTML = 'Surat terbuka di tab baru. Periksa isinya, lalu tekan <strong>Cetak Surat</strong>. Untuk menyimpan PDF, pilih <strong>Save as PDF</strong> di dialog cetak.';
+      noteEl.innerHTML = srk
+        ? 'Surat terbuka di tab baru. Periksa isinya, lalu tekan <strong>Unduh PDF</strong> dan unggah file-nya ke Srikandi.'
+        : 'Surat terbuka di tab baru. Periksa isinya, lalu tekan <strong>Cetak Surat</strong>. Untuk menyimpan PDF, pilih <strong>Save as PDF</strong> di dialog cetak.';
     }
   }
   onMediaChange(mqLebar, function () { applyMode(); updatePreview(); });
@@ -497,6 +540,9 @@
       return;
     }
     if (cetakDariPratinjau() && frameReady) {
+      // Format Srikandi: "Unduh PDF". Panel pratinjau menulis PDF-nya langsung (assets/pdf.js)
+      // dan mengirim byte-nya kembali ({kua:'pdfSiap'}), tanpa dialog cetak.
+      if (res.data.__srikandi) { kirim({ kua: 'pdf', data: res.data }); return; }
       // Cetak isi pratinjau. Judul halaman = nama file PDF bawaan
       // (dikembalikan setelah dialog cetak ditutup).
       var cetak = function () {

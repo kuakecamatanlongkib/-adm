@@ -151,6 +151,22 @@
     }, lanjut);
   }
 
+  // Simpan data sebagai file unduhan (dipakai "Unduh PDF" pada Format Srikandi).
+  function unduh(isi, nama, jenis) {
+    var url = URL.createObjectURL(new Blob([isi], { type: jenis || 'application/octet-stream' }));
+    var a = document.createElement('a');
+    a.href = url; a.download = nama; a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+  }
+  // Judul surat -> nama file yang aman di Windows/HP (tanpa / \ : * ? " < > |).
+  function namaFile(judul, ekstensi) {
+    var s = String(judul || 'Surat').replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim();
+    return (s || 'Surat') + (ekstensi || '');
+  }
+
   window.KUAUtil = {
     BULAN: BULAN,
     HARI: HARI,
@@ -165,6 +181,8 @@
     ttdAktif: ttdAktif,
     nipSaja: nipSaja,
     konfirmasi: konfirmasi,
-    konfirmasiF4: konfirmasiF4
+    konfirmasiF4: konfirmasiF4,
+    unduh: unduh,
+    namaFile: namaFile
   };
 })();

@@ -27,6 +27,13 @@
         <form id="suratForm" class="card" novalidate>
           <h2 class="section-title">Jenis Surat</h2>
           <div class="tpl-picker" id="tplPicker"></div>
+          <!-- Format Srikandi: nomor, tanggal, ruang tanda tangan & nama pejabat diganti kode
+               ${nomor_naskah} ${tanggal_naskah} ${ttd_pengirim} ${nama_pengirim}.
+               Sengaja di sini (sebelum Nomor Surat), agar dipilih sebelum staf mengisi nomor. -->
+          <label class="opsi" for="optSrikandi">
+            <input type="checkbox" id="optSrikandi" />
+            <span>Format Srikandi <span class="opsi-ket">(nomor, tanggal, dan TTE diisi Srikandi)</span></span>
+          </label>
 
           <h2 class="section-title next">Data Surat</h2>
           <div id="fields"><!-- field dibangun otomatis dari template --></div>

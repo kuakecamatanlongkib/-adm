@@ -233,6 +233,27 @@ window.KUA_FIELDS = {
     placeholder: 'contoh: Keputusan Direktur Jenderal Bimbingan Masyarakat Islam Nomor ... Tahun 2026 tentang ...'
   },
 
+  // --- Field untuk Rekomendasi Nikah (Model N10) ---
+  // Tidak wajib (permintaan pemilik): bila kosong, barisnya tetap tampil dengan isian kosong.
+  nomorPendaftaran: { label: 'Nomor Pendaftaran', type: 'text', placeholder: 'contoh: ND01121271121112026' },
+  asalCatin: {
+    label: 'Calon pengantin yang datang ke KUA Longkib', type: 'select', required: true, default: 'suami',
+    options: [
+      { value: 'suami', text: 'Calon Suami (menikah di wilayah calon istri)' },
+      { value: 'istri', text: 'Calon Istri (menikah di wilayah calon suami)' }
+    ]
+  },
+  wnSuami: { label: 'Warga Negara', type: 'select', required: true, half: true, options: ['WNI', 'WNA'], default: 'WNI' },
+  statusSuami: {
+    label: 'Status Perkawinan', type: 'select', required: true, half: true, default: 'Belum Kawin',
+    options: ['Belum Kawin', 'Kawin', 'Cerai Hidup', 'Cerai Mati']
+  },
+  wnIstri: { label: 'Warga Negara', type: 'select', required: true, half: true, options: ['WNI', 'WNA'], default: 'WNI' },
+  statusIstri: {
+    label: 'Status Perkawinan', type: 'select', required: true, half: true, default: 'Belum Kawin',
+    options: ['Belum Kawin', 'Cerai Hidup', 'Cerai Mati']
+  },
+
   // --- Penanda tangan (dipakai semua surat, lihat config.js) ---
   penandatangan: {
     label: 'Ditandatangani oleh', type: 'select', required: true,
@@ -246,6 +267,7 @@ window.KUA_FIELDS = {
 // Pekerjaan wali & calon istri (taukil wali) memakai daftar yang sama dengan `pekerjaan`.
 window.KUA_FIELDS.pekerjaanWali = Object.assign({}, window.KUA_FIELDS.pekerjaan);
 window.KUA_FIELDS.pekerjaanIstri = Object.assign({}, window.KUA_FIELDS.pekerjaan);
+window.KUA_FIELDS.pekerjaanSuami = Object.assign({}, window.KUA_FIELDS.pekerjaan);   // Rekomendasi Nikah
 
 /* ---------------------------------------------------------------------------
  *  Helper bersama antar-template
@@ -293,6 +315,23 @@ function hubunganWali(d) { return HUBUNGAN_WALI[d.hubunganWali] || HUBUNGAN_WALI
 // "Kecamatan Marpoyan Damai" / "KUA Marpoyan Damai" -> "Marpoyan Damai" (kata "KUA Kecamatan" sudah ada di kalimat).
 function kuaAkadBersih(d) { return String(d.kuaAkad || '').replace(/^\s*(KUA\s+)?(Kecamatan\s+)?/i, ''); }
 
+// Rekomendasi Nikah (N10): satu blok data calon pengantin, urutan baris mengikuti contoh SIMKAH.
+function barisCatinN10(d, pihak) {
+  var s = pihak === 'suami';
+  return [
+    { label: 'NIK', value: s ? d.nikSuami : d.nikIstri },
+    { label: 'Nama', value: s ? d.namaSuami : d.namaIstri },
+    { label: 'Bin - Binti', value: s ? d.binSuami : d.bintiIstri },
+    { label: 'Tempat / Tanggal Lahir', value: s ? ttl2(d.tlSuami, d.tglSuami) : ttl2(d.tlIstri, d.tglIstri) },
+    { label: 'Jenis Kelamin', value: s ? 'Laki-laki' : 'Perempuan' },
+    { label: 'Warga Negara', value: s ? d.wnSuami : d.wnIstri },
+    { label: 'Agama', value: 'Islam' },
+    { label: 'Pekerjaan', value: s ? d.pekerjaanSuami : d.pekerjaanIstri },
+    { label: 'Tempat Tinggal', value: s ? d.alamatSuami : d.alamatIstri },
+    { label: 'Status Perkawinan', value: s ? d.statusSuami : d.statusIstri }
+  ];
+}
+
 /* ---------------------------------------------------------------------------
  *  DAFTAR TEMPLATE
  * ------------------------------------------------------------------------- */
@@ -331,6 +370,9 @@ window.KUA_TEMPLATES = [
     kategori: 'Dispensasi',
     deskripsi: 'Permohonan dispensasi waktu pendaftaran nikah kepada Camat.',
     hal: 'Permohonan Dispensasi Nikah',
+    // Alamat panjang + Format Srikandi (ruang tanda tangan 7 baris) tidak muat A4 -> kertas F4
+    // otomatis, huruf tetap 12 pt (keputusan pemilik 26-11-2026).
+    kertasF4BilaTumpah: true,
     formFields: [
       'nomor', 'tanggal',
       '#Calon Suami', 'namaSuami', 'nikSuami', 'tlSuami', 'tglSuami', 'alamatSuami',
@@ -411,6 +453,61 @@ window.KUA_TEMPLATES = [
 
     penutup: 'Demikian agar menjadi maklum.',
     wassalam: true                                      // tampilkan "Wassalam," di atas blok tanda tangan
+  },
+
+  {
+    id: 'rekomendasi-nikah',
+    nama: 'Rekomendasi Nikah (Model N10)',
+    kategori: 'Lampiran Kep. Dirjen Bimas Islam',   // sekelompok dengan N7, tepat di bawahnya
+    deskripsi: 'Rekomendasi bagi calon pengantin dari Longkib yang akan menikah di wilayah KUA lain.',
+    placeholder: { nomor: 'contoh: B-1172/KUA.01.23.05/PW.00/11/2026', kuaAkad: 'contoh: Medan Marelan, Kota Medan' },
+
+    // Bentuk mengikuti contoh Model N10 dari SIMKAH (keputusan pemilik 26-11-2026), bukan tata
+    // letak surat dinas PMA: "Model N10" kanan atas, tanggal tanpa kota sebaris Nomor,
+    // Nomor Pendaftaran, "Yth." sebaris sendiri, kalimat pengantar tebal.
+    kelas: 'n10',
+    modelKode: 'Model N10',
+    tanggalTanpaKota: true,
+    hurufKecil: true,           // 11 pt seperti Ikrar (keputusan pemilik 26-11-2026): 12 pt selalu F4
+    kertasF4BilaTumpah: true,   // data sangat panjang: kertas F4 bila tidak muat A4 (huruf tetap 11 pt)
+    metaRows: [
+      { label: 'Nomor Pendaftaran', value: function (d) { return d.nomorPendaftaran; } },
+      { label: 'Lampiran', value: '1 Berkas' },
+      { label: 'Perihal', value: 'Rekomendasi', tebal: true }
+    ],
+    tujuan: [
+      'Yth.',
+      'Kepala KUA Kecamatan/PPN Perwakilan RI',
+      function (d) { return 'KUA ' + kuaAkadBersih(d); }
+    ],
+
+    formFields: [
+      'nomor', 'tanggal', 'nomorPendaftaran', 'kuaAkad', 'asalCatin',
+      '#Calon Suami', 'nikSuami', 'namaSuami', 'tlSuami', 'tglSuami', 'binSuami', 'pekerjaanSuami',
+      'wnSuami', 'statusSuami', 'alamatSuami',
+      '#Calon Istri', 'nikIstri', 'namaIstri', 'tlIstri', 'tglIstri', 'bintiIstri', 'pekerjaanIstri',
+      'wnIstri', 'statusIstri', 'alamatIstri'
+    ],
+
+    // Blok pertama = calon pengantin yang datang ke KUA Longkib (suami atau istri),
+    // blok kedua = pasangannya yang tinggal di wilayah KUA tujuan.
+    letterRows: function (d) {
+      var pertama = d.asalCatin === 'istri' ? 'istri' : 'suami';
+      var kedua = pertama === 'suami' ? 'istri' : 'suami';
+      function jk(p) { return p === 'suami' ? 'Laki-laki' : 'Perempuan'; }
+      return [{
+        heading: 'Berdasarkan Peraturan Menteri Agama Nomor 30 Tahun 2024 tentang Pencatatan Pernikahan, ' +
+          'telah datang ke kantor kami seorang ' + jk(pertama)
+      }].concat(barisCatinN10(d, pertama),
+        [{ heading: 'Akan melaksanakan pernikahan di wilayah Saudara dengan seorang ' + jk(kedua) }],
+        barisCatinN10(d, kedua));
+    },
+
+    isi: {
+      cls: 'tanpa-indent tebal',
+      text: 'Berdasarkan persyaratan yang telah ditentukan dalam PMA Nomor 30 Tahun 2024, kami lampirkan ' +
+        'persyaratan permohonan pendaftaran kehendak pernikahan.'
+    }
   },
 
   {
@@ -578,7 +675,7 @@ window.KUA_TEMPLATES = [
       }
       return '<div class="ttd-grid">' +
           '<div class="ttd-cell"><div class="ttd-head">Mengetahui,<br />' + h.jabatanHTML(h.ttd) + '</div>' +
-            '<div class="space"></div><div>' + h.namaHTML(h.ttd) + '</div></div>' +
+            h.ruangTtd() + '<div>' + h.namaHTML(h.ttd) + '</div></div>' +
           '<div class="ttd-cell"><div class="ttd-head">' + h.esc(h.tglTeks) + '<br />Yang Berikrar (Wali Nasab),</div>' +
             '<div class="space meterai-slot"><span class="meterai">Meterai<br />Rp10.000</span></div>' +
             '<div class="nama">' + h.esc(d.namaWali) + '</div></div>' +

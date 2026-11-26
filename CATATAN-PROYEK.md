@@ -30,6 +30,7 @@ kua-longkib/
 ├─ index.html            # halaman form + panel pratinjau (struktur saja)
 ├─ surat.html            # halaman surat: mandiri (HP) atau tertanam di pratinjau (?embed=1)
 ├─ logo-kemenag.png      # logo kop
+├─ contoh-surat/         # dokumen contoh/sumber surat (data orang sungguhan) -> di .gitignore, JANGAN di-commit
 ├─ .nojekyll             # penanda agar GitHub Pages tidak memproses Jekyll
 ├─ README.md             # ringkasan untuk pengguna
 ├─ CATATAN-PROYEK.md     # dokumen ini
@@ -42,7 +43,9 @@ kua-longkib/
    ├─ datepicker.js      # komponen kalender custom (tampil dd/mm/yyyy, simpan ISO)
    ├─ app.js             # logika form (pemilih kartu, field dinamis, validasi, transform,
    │                     #   pratinjau langsung, alur cetak per mode layar)
-   └─ surat.js           # build(data) -> HTML surat; skala A4, garis batas halaman, postMessage
+   ├─ surat.js           # build(data) -> HTML surat; skala A4, garis batas halaman, postMessage
+   ├─ pdf.js             # Unduh PDF (Format Srikandi): tulis PDF berisi teks dari surat di layar
+   └─ logo-pdf.js        # salinan JPEG logo untuk PDF (dipakai bila gambar tak bisa dibaca, file://)
 ```
 
 ## Arsitektur (data-driven)
@@ -129,7 +132,8 @@ mengetik; halus, atau langsung bila "kurangi gerakan".
   mengetik biasa tidak melompat. Template baru otomatis ikut, tanpa perlu menandai apa pun.
 
 ### Audit teks terhadap dokumen sumber (16-11-2026)
-Dibandingkan dengan `TT PUSKESMAS.docx`, `SURAT Pernyataan memeluk agama islam.docx`,
+Semua dokumen sumber/contoh disimpan di folder `contoh-surat/` (sejak 26-11-2026; diabaikan Git
+karena berisi nama, NIK, NIP sungguhan). Dibandingkan dengan `TT PUSKESMAS.docx`, `SURAT Pernyataan memeluk agama islam.docx`,
 `SURAT WAKILAH.docx`, `Surat Rekomendasi SIMAS.pdf`. Yang hilang dan sudah dikembalikan: label saksi
 Ikrar. Tiga perbedaan berikut **sengaja dibiarkan** (keputusan pemilik): Rekomendasi SIMAS tanpa
 "serta menerima" bantuan; Ikrar memakai "Nama Lengkap" (bukan "Nama Lengkap / Alias"); Ikrar memakai
@@ -139,7 +143,8 @@ laki-laki, Dispensasi, N7, dan BIMWIN belum punya dokumen sumber di repo.
 
 ### Kertas otomatis F4
 Pemilik menetapkan: **huruf tidak boleh dikecilkan**. Surat yang isinya bisa sangat panjang
-(saat ini hanya Ikrar Taukil Wali, lewat `kertasF4BilaTumpah: true`) tetap A4, tetapi **bila isinya
+(lewat `kertasF4BilaTumpah: true`: Ikrar Taukil Wali, Rekomendasi Nikah N10, dan Dispensasi Nikah,
+yang terakhir karena alamat panjang + Format Srikandi tumpah ke halaman 2) tetap A4, tetapi **bila isinya
 tidak muat 1 halaman A4, kertas otomatis diganti ke F4 / Folio (215 × 330 mm)**. Bila data
 dipendekkan lagi, kertas kembali ke A4.
 - `surat.js` → `render()`: selalu dicoba A4 dulu → `lewatHal1()` → `pasangKertas('F4')`, yang
@@ -177,7 +182,9 @@ mengikuti PMA dan tidak boleh "dipercantik".
   diberi "(opsional)" oleh `fieldHTML()` (dari `required` di `KUA_FIELDS`).
 - **Layar sentuh:** isian 16px (iPhone tidak memperbesar layar saat kolom disentuh), tombol 44px.
   Efek hover hanya di `@media (hover: hover) and (pointer: fine)`.
-- **Tombol aksi** menempel di bawah kartu di semua ukuran layar. "Kosongkan Form" meminta
+- **Tombol aksi** menempel di bawah kartu di semua ukuran layar. **Bilah tombol (Kosongkan, Cetak)
+  dan pilihan Format Srikandi disembunyikan sampai jenis surat dipilih** (`form.ada-surat`, 26-11-2026);
+  Ctrl+P sebelum memilih tetap membuka menu jenis surat. "Kosongkan Form" meminta
   konfirmasi (tombol merah, fokus awal di Batal) **hanya bila** sudah ada isian.
 - **Gerak** (hanya untuk perubahan keadaan): menu & kalender muncul 160 ms (`kua-pop`, skala
   0,97 dari arah pemicu), dialog 220 ms, isian baru saat ganti surat 200 ms, pemberitahuan
@@ -278,7 +285,92 @@ Bila Kepala KUA cuti atau dinas luar, surat ditandatangani **Plh.**
 - Sebuah template masih bisa **memaksa** penanda tangan sendiri lewat properti `ttd`;
   bila diisi, dropdown tidak ditambahkan ke form surat itu.
 
-## Template yang sudah ada (8)
+## Format Srikandi (kode TTE)
+Kotak centang **"Format Srikandi"** tepat **di bawah pemilih Jenis Surat**, sebelum "Data Surat".
+Awalnya di atas tombol Kosongkan / Cetak, lalu dipindah (pemilik, 26-11-2026): di bawah, staf
+terlanjur mengisi Nomor Surat sebelum melihat pilihan ini, lalu nomornya tidak terpakai.
+Bila dicentang, empat bagian surat diganti kode yang diisi Srikandi saat
+naskah ditandatangani elektronik (acuan: template Rekomendasi Srikandi, 26-11-2026):
+
+| Kode | Menggantikan |
+|---|---|
+| `${nomor_naskah}` | nomor surat (Nomor : ... / NOMOR: ...) |
+| `${tanggal_naskah}` | tanggal surat; kota tetap ("Longkib, ${tanggal_naskah}"; N7 tanpa kota) |
+| `${ttd_pengirim}` | isi ruang tanda tangan pejabat (`.space.ada-kode`): **3 baris kosong di atasnya** (dari baris jabatan "Kecamatan Longkib,", permintaan pemilik) dan **3 baris di bawahnya**; kode digeser 24,25 pt ke kanan agar QR Srikandi sejajar kiri (lihat *Unggah ke Srikandi*) |
+| `${nama_pengirim}` | nama Kepala/Plh di blok tanda tangan (NIP formulir N7 tetap tampil) |
+
+- `app.js`: centang → `form.srikandi` + `data.__srikandi = '1'` (ikut ke URL tab HP). Kolom
+  **Nomor Surat & Tanggal Surat disembunyikan** dan tidak wajib (`DIISI_SRIKANDI`); di tempatnya
+  muncul catatan "Nomor dan tanggal surat diisi oleh Srikandi." Nilai yang sudah diketik tetap
+  tersimpan bila centang dilepas. **Centang otomatis dilepas saat ganti jenis surat maupun
+  Kosongkan** (permintaan pemilik 26-11-2026: form baru = dari awal; dilakukan di `buildForm()`).
+  Kosongkan yang dibatalkan di dialog tidak melepasnya. Tidak diingat setelah halaman ditutup.
+- `surat.js`: konstanta `KODE_SRIKANDI`; `nomorTeks`, `tglTeks`, `namaHTML()`, `ruangTtd()`.
+  Template dengan `ttdHTML` sendiri memakai `h.ruangTtd()` (Ikrar: kolom "Mengetahui" Kepala KUA).
+- **Sorotan kuning:** saat kotak centang aktif (diklik / dicentang / difokus dengan Tab), pratinjau
+  menyorot keempat kode sekaligus (fokus khusus `'__srikandi'` → `sorotKodeSrikandi()` di
+  `surat.js`); gulir ke kode pertama hanya bila tidak ada satu pun yang terlihat. Pindah ke kolom
+  lain → sorotan pindah. Fokus juga diatur di `change`, karena Safari tidak memfokuskan kotak
+  centang yang diklik. (Uji headless: klik pertama harus `Input.dispatchMouseEvent`; `.focus()`
+  sebelum halaman pernah diklik tidak memicu `focusin`.)
+- Identitas penanda tangan di badan surat (BIMWIN, Memeluk Islam, SIMAS) tetap teks biasa, sama
+  seperti template Srikandi yang diketik manual.
+- Ikrar: ruang meterai wali ikut 7 baris (`.page.srikandi`) agar nama Kepala & wali sejajar.
+- **Catatan TTE (BSrE)** ("Dokumen ini telah ditandatangani secara elektronik ...", contoh
+  `Footnote.jpeg`) **tidak ditulis aplikasi**: Srikandi menambahkannya sendiri saat naskah
+  ditandatangani (pemilik, 26-11-2026). Sempat dibuat (di ruang tepi bawah lewat `@page
+  @bottom-center`), lalu dihapus.
+
+### Unggah ke Srikandi (diuji pemilik 26-11-2026)
+- PDF harus **berisi teks**. PDF dari dialog cetak dengan tujuan "Microsoft Print to PDF" berisi
+  huruf sebagai gambar, sehingga Srikandi menolak: *"Error: Gagal dapat koordinat QR untuk urutan
+  #1"*. Halaman web tidak bisa memilih tujuan cetak (sempat dibuat pengingat "Simpan sebagai PDF",
+  lalu diganti), jadi pada Format Srikandi aplikasi **menulis PDF sendiri**: lihat *Unduh PDF*.
+- **Cara Srikandi mengisi kode** (diukur dari `Naskah Keluar.pdf`, keluaran TCPDF + PyMuPDF): setiap
+  kode dicari di teks PDF, ditutup kotak putih seukuran kode, lalu teks pengganti (Helvetica 12)
+  ditulis **mulai dari awal kode** (nomor & tanggal: latar merah selama draf; nama: nama akun +
+  gelar). Untuk `${ttd_pengirim}` ditulis penanda "${ttd}" (lebar 28 pt), lalu **QR 27 x 27 mm
+  berpusat di penanda itu**: tengah QR 14 pt di kanan awal kode, dan tegak tepat di tengah baris kode.
+- Akibatnya (versi pertama): QR bergeser ±8,6 mm ke kiri dari blok dan menimpa nama (jarak bawah
+  1,5 baris). Perbaikan di `surat.css`: kode `${ttd_pengirim}` digeser **24,25 pt** ke kanan (tepi
+  kiri QR = tepi kiri blok) dan **3 baris kosong di bawah** kode (QR menjulur 13,5 mm dari tengah
+  baris). Ramalan dari aturan di atas untuk 9 surat x Kepala/Plh: QR sejajar kiri (selisih 0 mm),
+  sela ke jabatan & nama ±3,7 mm (12 pt) / ±2,2 mm (11 pt: Ikrar, N10). **Belum dicek ulang di
+  Srikandi** setelah perbaikan.
+- Diuji: 9 surat x Kepala/Plh; pratinjau, validasi, lepas centang; form 1366 / 360 / 320 px tanpa
+  gulir horizontal.
+
+### Unduh PDF (Format Srikandi, 26-11-2026)
+Saat Format Srikandi dicentang, tombol utama menjadi **Unduh PDF** (juga Ctrl+P, dan di tab HP).
+Tidak ada dialog cetak: `assets/pdf.js` menulis PDF langsung dari surat yang tertata di layar.
+Keputusan pemilik: hanya untuk Format Srikandi; surat 2 halaman pun langsung PDF (tanpa pengecualian,
+pengguna tidak mahir komputer).
+- **Huruf:** PDF menyatakan **Arial** / **Arial,Bold** (N7: TimesNewRoman), TrueType WinAnsi **tanpa
+  file huruf** (lisensi Arial tidak mengizinkan disebarkan). Di Windows tampil & tercetak dengan
+  Arial terpasang. Helvetica sengaja tidak dipakai: lebarnya sama dengan Arial tetapi bentuknya beda
+  (PMA mewajibkan Arial). `/Widths` diukur dari huruf di browser (canvas, 1000 px).
+- **Letak:** setiap kata ditulis di posisinya dari `getClientRects` (rata kanan-kiri ikut persis),
+  garis dasar dari probe `jarakBaseline()`, kerning pasangan huruf diukur dari browser dan ditulis
+  sebagai geseran `TJ`. Spasi sesudah kata ikut ditulis agar teks bisa dicari/disalin utuh.
+- **Lain-lain:** nomor daftar `<ol>` (1. / a.) digambar sendiri, kotak ☑ N7 digambar sebagai kotak
+  bercentang, garis bawah nama N7, garis tepi elemen (garis kop, kotak meterai putus-putus), logo
+  JPEG (dari canvas; bila tercemar di `file://`, pakai `assets/logo-pdf.js`). Bila `logo-kemenag.png`
+  diganti, buat ulang `logo-pdf.js` (JPEG latar putih, lebar ±470 px, base64).
+- **Halaman:** ukuran A4/F4 ikut surat; ruang tepi sama dengan `@page` (`TEPI` di pdf.js). Dipenggal
+  per baris teks seperti Chrome; blok `break-inside: avoid` (tanda tangan, saksi) utuh; orphans/widows
+  2; baris pertama halaman baru diletakkan menurut tinggi barisnya; nomor "- 2 -" di halaman 2 dst.
+  (bukan formulir).
+- **Alur:** layar lebar: `app.js` kirim `{kua:'pdf', data}` → iframe render + `buatPdf()` → balas
+  `{kua:'pdfSiap', bytes, nama}` (ArrayBuffer ditransfer) → induk mengunduh (`KUAUtil.unduh`); gagal →
+  `{kua:'pdfGagal'}` → pesan. Tab HP: tombol `btnCetak` menjadi "Unduh PDF". Nama file = judul surat.
+- **Diuji:** 9 surat + surat 2 halaman (Memeluk Islam, 30 saksi), dirender mesin PDF Windows
+  (`Windows.Data.Pdf`, Arial asli) dan dibandingkan piksel dengan PDF Chrome: beda > 1 piksel
+  0,4 sampai 2,5% (pembulatan tepi huruf; Ikrar 8,5% karena huruf 11 pt), pemenggalan halaman sama.
+  Unduhan sungguhan (klik mouse & Ctrl+P, dua kali berturut-turut) di `file://` dan http.
+  Catatan uji headless: `.click()` lewat skrip tidak dianggap klik pengguna, jadi unduhan bisa diblokir;
+  pakai `Input.dispatchMouseEvent`.
+
+## Template yang sudah ada (9)
 1. `puskesmas-laki` — Pengantar Puskesmas, calon pengantin **laki-laki** (pemeriksaan kesehatan).
 2. `puskesmas-perempuan` — Pengantar Puskesmas, calon pengantin **perempuan** (imunisasi TT & cek kehamilan).
 3. `dispensasi-nikah` — Permohonan **Dispensasi Nikah** ke Camat (2 orang: calon suami & istri,
@@ -331,6 +423,25 @@ Bila Kepala KUA cuti atau dinas luar, surat ditandatangani **Plh.**
    > lama, mis. Kepdirjen Bimas Islam 224/2022). Bila juknis 2026 sudah didapat, isi kolom Dasar,
    > atau jadikan isi tetap di fungsi `items` pada `konsiderans` template ini.
 
+9. `rekomendasi-nikah` — **Rekomendasi Nikah (Model N10)** (dari `Surat Rekomendasi Nikah.pdf`,
+   keluaran SIMKAH; ditambahkan 26-11-2026). Di menu: kelompok **Lampiran Kep. Dirjen Bimas Islam**,
+   tepat di bawah N7 (permintaan pemilik; di `KUA_TEMPLATES` objeknya langsung setelah N7).
+   Keputusan pemilik: **bentuk mengikuti contoh** (bukan
+   surat dinas PMA), **calon pengantin dari Longkib bisa suami atau istri** (`asalCatin`), nama &
+   alamat **huruf awal kapital** (contoh kapital semua). Kop PMA biasa + "Model N10" tebal kanan atas,
+   tanggal tanpa kota sebaris Nomor, `metaRows` Nomor Pendaftaran (**tidak wajib**; bila kosong
+   barisnya tetap tampil dengan isian kosong) / Lampiran "1 Berkas" / Perihal
+   "Rekomendasi" (tebal), "Yth." sebaris sendiri + "Kepala KUA Kecamatan/PPN Perwakilan RI" + "KUA
+   [kuaAkad]". Dua blok data (`barisCatinN10`): blok pertama = yang datang ke KUA Longkib ("telah
+   datang ke kantor kami seorang Laki-laki/Perempuan"), blok kedua = pasangannya. Kalimat pengantar
+   & penutup tebal, rata kiri seperti contoh; koma ditambahkan setelah "PMA Nomor 30 Tahun 2024".
+   Tanda tangan bentuk biasa (jabatan dari `config.js`, ikut Kepala/Plh; contoh menulis
+   "Kepala/Penghulu" + nama bergelar).
+   > **11 pt (`hurufKecil`) adalah keputusan pemilik (26-11-2026).** Di 12 pt dengan ruang tepi PMA,
+   > isi N10 selalu F4 (contoh SIMKAH memakai ±11 pt dan ruang tepi sempit). Di 11 pt: data biasa A4
+   > sisa ±14 mm (Format Srikandi ±7 mm); alamat & nama sangat panjang A4 sisa ±1 mm, dengan Format
+   > Srikandi pindah ke F4 (`kertasF4BilaTumpah`). Semua 1 halaman, dicek lewat PDF sungguhan.
+
 ### Properti khusus tata letak formulir (dipakai N7)
 - `formLayout: true` → kop teks rata tengah tanpa logo/garis (bukan kop 3 kolom standar).
 - `lampiranRef: [...]` → teks kecil kiri atas (mis. "Lampiran XI" / dasar hukum).
@@ -342,8 +453,14 @@ Bila Kepala KUA cuti atau dinas luar, surat ditandatangani **Plh.**
 - `wassalam: true` → tampilkan "Wassalam," di atas blok tanda tangan.
 - `tujuan`/`pembuka` kini boleh berisi **fungsi** `function(d)` untuk baris/paragraf dinamis.
 
-### Properti surat dinas (Puskesmas, Dispensasi)
+### Properti surat dinas (Puskesmas, Dispensasi, Rekomendasi Nikah)
 - `hal` → baris "Hal"; `sifat` (bawaan "Biasa") dan `lampiran` (bawaan "-") boleh diisi.
+- `metaRows: [{label, value(d), tebal}]` → **menggantikan** Sifat/Lampiran/Hal di bawah baris Nomor
+  (N10: Nomor Pendaftaran, Lampiran, Perihal tebal).
+- `modelKode` di luar formulir → kode model tebal di kanan atas, di bawah kop (N10).
+- `kelas: 'n10'` → kelas tambahan pada `.page` untuk gaya khusus satu template (`surat.css`).
+- `letterRows` boleh **fungsi(d)** yang mengembalikan daftar baris (urutan blok bergantung isian),
+  dan `{heading}` boleh fungsi. `isi` dengan `cls: 'tebal'` → paragraf tebal.
 - `yth: ['Camat Longkib', 'di Tempat']` → blok "Yth." (bentuk lama `tujuan` hanya dipakai N7).
 
 ### Properti naskah berjudul (surat keterangan, rekomendasi, ikrar)
@@ -360,11 +477,12 @@ Bila Kepala KUA cuti atau dinas luar, surat ditandatangani **Plh.**
 - `isi` boleh berisi objek `{ text, cls }`: `cls: 'tanpa-indent'` (lanjutan kalimat setelah tabel,
   paragraf "Untuk ..."), `cls: 'ikrar'` (blok kutipan menjorok kiri-kanan). `penutup` boleh fungsi.
 - `ttdHTML: function(d, h)` → tata letak tanda tangan khusus; `h` berisi `esc`, `tabel(rows, cls)`,
-  `tglTeks`, `ttd`, `jabatanHTML(ttd)`, `namaHTML(ttd)`. Dipakai taukil wali.
+  `tglTeks`, `ttd`, `jabatanHTML(ttd)`, `namaHTML(ttd)`, `ruangTtd()` (ruang tanda tangan pejabat;
+  berisi `${ttd_pengirim}` pada Format Srikandi). Dipakai taukil wali.
 - `hurufKecil: true` → huruf 11 pt (hanya untuk formulir non-naskah-dinas yang panjang).
 - `kertasF4BilaTumpah: true` → kertas A4 otomatis diganti ke F4 / Folio bila isi tidak muat
   1 halaman A4; huruf tidak diubah (lihat *Kertas otomatis F4*). Bila F4 pun tidak muat, garis batas
-  & badge "Lebih dari 1 halaman" tetap muncul. Saat ini hanya Ikrar; surat lain cukup ditambah
+  & badge "Lebih dari 1 halaman" tetap muncul. Saat ini Ikrar, N10, Dispensasi; surat lain cukup ditambah
   properti ini bila perlu.
 - `placeholder: { nomor: '...' }` → contoh isian per template (mis. format nomor SKet/Rek).
 
@@ -377,6 +495,8 @@ Bila Kepala KUA cuti atau dinas luar, surat ditandatangani **Plh.**
 - `KUAUtil.konfirmasi({judul, isiHTML, teks, lanjut, batal}, fn)` → dialog `<dialog>` dua tombol
   (gaya `.kua-dialog` ada di `styles.css` **dan** `surat.css`); `fn` dipanggil setelah dialog dihapus.
   `KUAUtil.konfirmasiF4(fn)` → pengingat kertas F4 sebelum mencetak.
+  `KUAUtil.unduh(byte, nama, jenis)` → simpan sebagai file unduhan; `KUAUtil.namaFile(judul, '.pdf')`
+  → nama file aman (tanpa `/ \ : * ? " < > |`).
 
 ## Cara menambah template baru
 1. (Bila perlu field baru) tambahkan di `KUA_FIELDS` (`assets/templates.js`).

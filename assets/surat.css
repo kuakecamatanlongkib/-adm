@@ -279,6 +279,33 @@ table.data.saksi-data td.label { width: 58px; }
 .page.formulir .ttd { display: flex; justify-content: flex-end; margin-top: 18px; padding-right: 0; }
 .page.formulir .ttd .block { min-width: 48%; }
 .page.formulir .ttd .space { height: 70px; }
+
+/* Format Srikandi: ruang tanda tangan = 3 baris kosong + baris ${ttd_pengirim} + 3 baris kosong.
+   Cara Srikandi menaruh QR (diukur dari PDF hasil Srikandi, 26-11-2026): kode ditutup kotak
+   putih, penanda "${ttd}" (Helvetica 12 pt, lebar 28 pt) ditulis mulai dari awal kode, lalu QR
+   27 x 27 mm ditaruh BERPUSAT di penanda itu: tengahnya 14 pt di kanan awal kode dan tepat di
+   tengah baris kode. Maka:
+   - kode digeser 24,25 pt (= 13,5 mm - 14 pt) ke kanan -> tepi kiri QR sejajar tepi kiri blok;
+   - QR menjulur 13,5 mm ke atas & bawah tengah baris kode -> perlu >= 2,5 baris kosong di bawah
+     (12 pt); 3 baris menyisakan ±3,5 mm ke nama (template Srikandi juga 3 baris atas & bawah).
+   Ditulis setelah aturan formulir agar juga berlaku di N7. Nilai em = cadangan bila satuan lh
+   (tinggi baris) belum didukung browser; tinggi baris surat 1,15. */
+.page .ttd .space.ada-kode, .page .ttd-cell .space.ada-kode {
+  height: auto; padding: 3.45em 0; padding: 3lh 0;
+}
+.space.ada-kode > span { padding-left: 24.25pt; }
+/* Ikrar: ruang meterai wali setinggi ruang Kepala KUA (7 baris) agar kedua nama tetap sejajar */
+.page.srikandi .ttd-grid:not(.saksi) .meterai-slot { height: 8.05em; height: 7lh; }
+
+.tebal { font-weight: bold; }
+
+/* Rekomendasi Nikah (Model N10): bentuk SIMKAH. "Model N10" tebal di kanan atas, tanggal
+   sebaris Nomor; label meta lebih lebar agar "Nomor Pendaftaran" tidak terlipat. */
+.page.n10 .model-kode { font-weight: bold; margin: 0 0 2px; }
+.page.n10 table.nomor td.label { width: 150px; }
+.page.n10 .tujuan { margin: 12px 0; }
+.page.n10 .data-head { margin: 12px 0 2px; }
+.page.n10 .data-head, .page.n10 .isi { text-align: left; }   /* rata kiri seperti contoh (kalimat tebal) */
 .nama-lama { font-weight: bold; text-decoration: underline; }
 .ttd .wassalam { margin-bottom: 2px; }
 .check-block { margin: 10px 0; }

@@ -2,6 +2,9 @@
 Thumbs.db
 .DS_Store
 
+# Dokumen contoh surat (berisi nama/NIK/NIP orang sungguhan; repo publik, jangan di-commit)
+contoh-surat/
+
 # File hasil tes / sementara
 __*.html
 __*.png

@@ -235,6 +235,25 @@ select.input option { color: var(--ink); }
   background: var(--surface); border-top: 1px solid var(--line);
   border-radius: 0 0 var(--radius) var(--radius);
 }
+/* Belum ada jenis surat dipilih: bilah tombol & pilihan Format Srikandi disembunyikan
+   (belum ada yang bisa dicetak/dikosongkan) */
+form:not(.ada-surat) .actions, form:not(.ada-surat) .opsi { display: none; }
+form.ada-surat .actions, form.ada-surat .opsi { animation: kua-muncul 200ms ease-out; }
+/* Pilihan Format Srikandi: di bawah pemilih jenis surat, sebelum kolom Nomor Surat */
+.opsi {
+  display: flex; align-items: flex-start; gap: 8px; margin-top: 18px;
+  font-size: var(--fs-sm); font-weight: 500; color: var(--ink-2); line-height: 1.4; cursor: pointer;
+}
+.opsi input { flex: 0 0 auto; width: 16px; height: 16px; margin: 1px 0 0; cursor: pointer; }
+.opsi-ket { font-weight: 400; color: var(--muted); }
+
+/* Format Srikandi: nomor & tanggal surat diisi Srikandi, jadi kolomnya disembunyikan */
+.catatan-srikandi { display: none; }
+form.srikandi .catatan-srikandi {
+  display: block; margin: 0 0 14px; padding: 8px 12px; border-radius: var(--radius-sm);
+  background: var(--surface-2); font-size: var(--fs-sm); color: var(--ink-2);
+}
+form.srikandi [data-field="nomor"], form.srikandi [data-field="tanggal"] { display: none; }
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   height: 40px; padding: 0 16px; border: 0; border-radius: var(--radius-sm); cursor: pointer;
@@ -379,6 +398,8 @@ footer.note:empty { display: none; }
   .dp-sel select { min-height: 40px; }
   .dp-grid .day { height: 40px; line-height: 40px; }
   .dp-foot button, .list-add { min-height: 40px; }
+  .opsi { padding: 4px 0; }
+  .opsi input { width: 20px; height: 20px; margin-top: -1px; }
 }
 
 /* ---------- HP sempit: kalender selebar kolom tanggalnya (tidak pernah melewati layar) ---------- */

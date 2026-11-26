@@ -44,6 +44,13 @@
   //   formulir    : 18 + 18 = 36 mm  -> A4 261 mm
   var TEPI_ATAS_BAWAH = { biasa: 37, formulir: 36 };
 
+  // Format Srikandi (kotak centang di bawah pemilih jenis surat, data.__srikandi = '1'): empat bagian
+  // surat diganti kode yang diisi Srikandi saat naskah ditandatangani secara elektronik.
+  var KODE_SRIKANDI = {
+    nomor: '${nomor_naskah}', tanggal: '${tanggal_naskah}',
+    ttd: '${ttd_pengirim}', nama: '${nama_pengirim}'
+  };
+
   function metaRow(label, value) {
     return '<tr><td class="label">' + esc(label) + '</td><td class="sep">:</td><td>' + esc(value) + '</td></tr>';
   }
@@ -79,6 +86,8 @@
     var tpl = TEMPLATES.filter(function (t) { return t.id === data.__t; })[0] || TEMPLATES[0];
     var formulir = !!tpl.formLayout;    // bentuk formulir (N7)
     var berjudul = !!tpl.jenisNaskah;   // surat keterangan / rekomendasi / ikrar
+    var srikandi = data.__srikandi === '1';
+    var nomorTeks = srikandi ? KODE_SRIKANDI.nomor : (data.nomor || '');
 
     function val(v) { return typeof v === 'function' ? v(data) : v; }
 
@@ -92,7 +101,9 @@
           (tpl.kopBaris || []).map(function (t) { return '<div>' + esc(t) + '</div>'; }).join('') +
         '</div>';
     } else {
-      headerHTML = KOP_HTML;
+      headerHTML = KOP_HTML +
+        // Kode formulir di kanan atas pada naskah berbentuk model SIMKAH (mis. "Model N10").
+        (tpl.modelKode ? '<div class="model-kode">' + esc(tpl.modelKode) + '</div>' : '');
     }
 
     // --- JUDUL naskah berjudul: jenis (tebal), judul, lalu NOMOR, semuanya di tengah ---
@@ -102,35 +113,39 @@
       judulHTML = '<div class="judul">' +
         '<div class="judul-jenis">' + esc(tpl.jenisNaskah) + '</div>' +
         (sub ? '<div class="judul-sub">' + esc(sub) + '</div>' : '') +
-        (data.nomor ? '<div class="judul-nomor">NOMOR: ' + esc(data.nomor) + '</div>' : '') +
+        (nomorTeks ? '<div class="judul-nomor">NOMOR: ' + esc(nomorTeks) + '</div>' : '') +
         '</div>';
     }
 
     // --- Tempat & tanggal ---
     var tglTeks = (tpl.tanggalTanpaKota ? '' : (kop.kota ? kop.kota + ', ' : '')) +
-      KUAUtil.tglIndo(data.tanggal);
+      (srikandi ? KODE_SRIKANDI.tanggal : KUAUtil.tglIndo(data.tanggal));
 
     // --- META ---
     var metaHTML = '';
     if (formulir) {
       // Bentuk lama formulir: tanggal di kanan atas, lalu Nomor + baris meta tambahan.
-      var fRows = data.nomor ? metaRow('Nomor', data.nomor) : '';
+      var fRows = nomorTeks ? metaRow('Nomor', nomorTeks) : '';
       (tpl.metaRows || []).forEach(function (r) { fRows += metaRow(r.label, val(r.value)); });
       metaHTML = '<div class="meta"><div class="tgl">' + esc(tglTeks) + '</div>' +
         (fRows ? '<table class="nomor">' + fRows + '</table>' : '') + '</div>';
     } else if (!berjudul) {
       // Surat dinas: Nomor/Sifat/Lampiran/Hal di kiri, tempat-tanggal di kanan sebaris Nomor.
       // Baris di bawah Nomor memakai lebar penuh (colspan) agar "Hal" tidak terlipat sempit.
-      var lebar = function (label, value) {
+      var lebar = function (label, value, tebal) {
         return '<tr><td class="label">' + esc(label) + '</td><td class="sep">:</td>' +
-          '<td colspan="2">' + esc(value) + '</td></tr>';
+          '<td colspan="2"' + (tebal ? ' class="tebal"' : '') + '>' + esc(value) + '</td></tr>';
       };
+      // `metaRows` (mis. Rekomendasi Nikah N10) menggantikan baris bawaan Sifat/Lampiran/Hal.
+      var barisMeta = tpl.metaRows
+        ? tpl.metaRows.map(function (r) { return lebar(r.label, val(r.value), r.tebal); }).join('')
+        : lebar('Sifat', val(tpl.sifat) || 'Biasa') +
+          lebar('Lampiran', val(tpl.lampiran) || '-') +
+          lebar('Hal', val(tpl.hal) || '');
       metaHTML = '<table class="nomor meta-dinas">' +
-        '<tr><td class="label">Nomor</td><td class="sep">:</td><td>' + esc(data.nomor || '') + '</td>' +
+        '<tr><td class="label">Nomor</td><td class="sep">:</td><td>' + esc(nomorTeks) + '</td>' +
           '<td class="tgl">' + esc(tglTeks) + '</td></tr>' +
-        lebar('Sifat', val(tpl.sifat) || 'Biasa') +
-        lebar('Lampiran', val(tpl.lampiran) || '-') +
-        lebar('Hal', val(tpl.hal) || '') +
+        barisMeta +
         '</table>';
     }
 
@@ -195,16 +210,18 @@
     }
 
     // --- Tabel data (mendukung {heading}, {text, indent}, {gap}) ---
+    // `letterRows` boleh fungsi(d) bila urutan bloknya bergantung pada isian (Rekomendasi Nikah).
     var dataHTML = '';
-    if (tpl.letterRows && tpl.letterRows.length) {
+    var letterRows = val(tpl.letterRows) || [];
+    if (letterRows.length) {
       var buf = [];
       var flush = function () {
         if (buf.length) { dataHTML += '<table class="data">' + buf.join('') + '</table>'; buf = []; }
       };
-      tpl.letterRows.forEach(function (row) {
+      letterRows.forEach(function (row) {
         if (row.heading != null) {
           flush();
-          dataHTML += '<div class="data-head">' + esc(row.heading) + '</div>';
+          dataHTML += '<div class="data-head">' + esc(val(row.heading)) + '</div>';
         } else if (row.text != null) {
           flush();
           dataHTML += '<p class="data-text' + (row.indent ? ' indent' : '') + '">' + esc(val(row.text)) + '</p>';
@@ -244,12 +261,20 @@
     }
     // PMA: nama lengkap tanpa gelar, huruf awal kapital; NIP hanya bila nipDiTtd (Plh).
     // Kelas nama-pejabat = nama Kepala/Plh, selalu satu baris (lihat surat.css).
+    // Format Srikandi: nama diganti ${nama_pengirim} (diisi dari akun penanda tangan).
     function namaHTML(t) {
       var nip = KUAUtil.nipSaja(t.nip);
+      var nama = srikandi ? KODE_SRIKANDI.nama : t.nama;
       if (formulir) {
-        return '<span class="nama nama-pejabat nama-lama">' + esc(t.nama) + '</span>' + (nip ? '<br />NIP. ' + esc(nip) : '');
+        return '<span class="nama nama-pejabat nama-lama">' + esc(nama) + '</span>' + (nip ? '<br />NIP. ' + esc(nip) : '');
       }
-      return '<span class="nama nama-pejabat">' + esc(t.nama) + '</span>' + (t.nipDiTtd && nip ? '<br />NIP: ' + esc(nip) : '');
+      return '<span class="nama nama-pejabat">' + esc(nama) + '</span>' + (t.nipDiTtd && nip ? '<br />NIP: ' + esc(nip) : '');
+    }
+    // Ruang tanda tangan pejabat. Format Srikandi: berisi ${ttd_pengirim} (diganti gambar TTE).
+    function ruangTtd() {
+      return srikandi
+        ? '<div class="space ada-kode"><span>' + esc(KODE_SRIKANDI.ttd) + '</span></div>'
+        : '<div class="space"></div>';
     }
 
     var ttdHTML;
@@ -257,17 +282,20 @@
       // Tata letak tanda tangan khusus (mis. ikrar taukil wali: Kepala KUA, wali & saksi).
       ttdHTML = tpl.ttdHTML(data, {
         esc: esc, nl2br: nl2br, tabel: tabel, tglTeks: tglTeks, ttd: ttd,
-        jabatanHTML: jabatanHTML, namaHTML: namaHTML
+        jabatanHTML: jabatanHTML, namaHTML: namaHTML, ruangTtd: ruangTtd
       });
     } else {
       ttdHTML = '<div class="ttd"><div class="block">' +
         (tpl.wassalam ? '<div class="wassalam">Wassalam,</div>' : '') +
         (tpl.tanggalDiTtd ? '<div class="ttd-tgl">' + esc(tglTeks) + '</div>' : '') +
         jabatanHTML(ttd) +
-        '<div class="space"></div>' +
+        ruangTtd() +
         namaHTML(ttd) +
         '</div></div>';
     }
+
+    // Catatan tanda tangan elektronik (BSrE) TIDAK ditulis di sini: Srikandi menambahkannya
+    // sendiri saat naskah ditandatangani (keputusan pemilik 26-11-2026).
 
     // Judul tab -> nama file PDF default rapi
     var subjek = data.nama || data.namaWali || data.namaMasjid || data.namaSuami || '';
@@ -276,7 +304,9 @@
       html: headerHTML + metaHTML + judulHTML + tujuanHTML + salamHTML + konsHTML +
         pembukaHTML + dataHTML + checklistHTML + isiHTML + penutupHTML + ttdHTML,
       cls: 'page' +
+        (tpl.kelas ? ' ' + tpl.kelas : '') +   // gaya khusus satu template (mis. 'n10')
         (formulir ? ' formulir' : '') +
+        (srikandi ? ' srikandi' : '') +        // Format Srikandi (ruang tanda tangan, lihat surat.css)
         (tpl.compact ? ' compact' : '') +      // spasi diringkas agar muat 1 halaman
         (tpl.hurufKecil ? ' kecil' : ''),      // huruf 11 pt (khusus formulir panjang)
       formulir: formulir,
@@ -309,7 +339,6 @@
     gayaKertas.textContent = k === 'A4' ? '' :
       '@media print { @page { size: ' + KERTAS[k].lebar + 'mm ' + KERTAS[k].tinggi + 'mm; } }';
   }
-
   // Posisi akhir area isi halaman 1 (px dari atas lembar). Diukur dari tata letak
   // layar, yang lebarnya sama dengan hasil cetak (skala layar tidak memengaruhi offset*).
   function batasHal1(formulir) {
@@ -500,9 +529,48 @@
   window.addEventListener('wheel', batalGulir, { passive: true });
   window.addEventListener('touchstart', batalGulir, { passive: true });
 
+  // Gulir hanya bila bagian itu belum terlihat nyaman (tidak melompat-lompat saat mengetik).
+  var TEPI_LIHAT = 48;
+  function kotakRange(rg) { return rg.getClientRects()[0] || rg.startContainer.parentElement.getBoundingClientRect(); }
+  function terlihat(rg) {
+    var rc = kotakRange(rg);
+    return rc.top >= TEPI_LIHAT && rc.bottom <= window.innerHeight - TEPI_LIHAT;
+  }
+  function gulirKeRange(rg) {
+    gulirKe(window.pageYOffset + kotakRange(rg).top - window.innerHeight * 0.3, !mqKurangiGerak.matches);
+  }
+
+  // Kotak centang Format Srikandi sedang aktif (fokus = '__srikandi'): sorot keempat kode
+  // ${...} sekaligus. Urutan hasil = urutan di surat (nomor, tanggal, tanda tangan, nama).
+  var FOKUS_SRIKANDI = '__srikandi';
+  var POLA_KODE = /\$\{(nomor_naskah|tanggal_naskah|ttd_pengirim|nama_pengirim)\}/g;
+  function rangeKodeSrikandi() {
+    var out = [], w = document.createTreeWalker(pageEl, NodeFilter.SHOW_TEXT), nd, m;
+    while ((nd = w.nextNode())) {
+      POLA_KODE.lastIndex = 0;
+      while ((m = POLA_KODE.exec(nd.nodeValue))) {
+        var rg = document.createRange();
+        rg.setStart(nd, m.index); rg.setEnd(nd, m.index + m[0].length);
+        out.push(rg);
+      }
+    }
+    return out;
+  }
+  function sorotKodeSrikandi() {
+    var kode = rangeKodeSrikandi();
+    if (!kode.length) return;   // centang dilepas: tidak ada kode, sorotan sudah dihapus
+    if (dukungSorot) {
+      var hl = new Highlight();
+      kode.forEach(function (rg) { hl.add(rg); });
+      CSS.highlights.set('kua-fokus', hl);
+    }
+    if (!kode.some(terlihat)) gulirKeRange(kode[0]);   // tidak ada satu pun yang terlihat
+  }
+
   function ikutiFokus(key) {
     if (dukungSorot) CSS.highlights.delete('kua-fokus');
     if (!key || !hasil) return;
+    if (key === FOKUS_SRIKANDI) { sorotKodeSrikandi(); return; }
     var kosong = !String(dataTerakhir[key] || '').trim();
     var ranges = [];
     rentangKolom(dataTerakhir, key).forEach(function (r) {
@@ -511,12 +579,7 @@
     if (!ranges.length) return;
     var isi = ranges.filter(function (rg) { return !rg.collapsed && rg.toString().trim(); });
     if (dukungSorot && isi.length) CSS.highlights.set('kua-fokus', new Highlight(isi[0]));   // sorot kemunculan pertama
-    // Gulir hanya bila bagian itu belum terlihat nyaman (tidak melompat-lompat saat mengetik).
-    var rc = ranges[0].getClientRects()[0] || ranges[0].startContainer.parentElement.getBoundingClientRect();
-    var tepi = 48;
-    if (rc.top < tepi || rc.bottom > window.innerHeight - tepi) {
-      gulirKe(window.pageYOffset + rc.top - window.innerHeight * 0.3, !mqKurangiGerak.matches);
-    }
+    if (!terlihat(ranges[0])) gulirKeRange(ranges[0]);
   }
 
   function render(data, fokus, keAtas) {
@@ -551,6 +614,26 @@
 
   window.addEventListener('resize', fit);
 
+  // Unduh PDF (Format Srikandi): PDF ditulis langsung dari surat di layar oleh assets/pdf.js,
+  // tanpa dialog cetak, sehingga selalu berisi teks (bukan gambar). Tunggu logo selesai dimuat dulu.
+  // selesai({bytes, nama}) atau gagal(err).
+  function buatPdf(selesai, gagal) {
+    var tunggu = Array.prototype.map.call(pageEl.querySelectorAll('img'), function (img) {
+      if (img.complete) return Promise.resolve();
+      return new Promise(function (ok) {
+        img.addEventListener('load', ok); img.addEventListener('error', ok); setTimeout(ok, 3000);
+      });
+    });
+    Promise.all(tunggu).then(function () {
+      var k = KERTAS[kertas];
+      var bytes = KUAPdf.buat(pageEl, { lebar: k.lebar, tinggi: k.tinggi, formulir: hasil.formulir, judul: hasil.title });
+      selesai({ bytes: bytes, nama: KUAUtil.namaFile(hasil.title, '.pdf') });
+    }).catch(function (err) {
+      if (window.console) console.error(err);
+      if (gagal) gagal(err);
+    });
+  }
+
   function pintasanCetak(e) {   // Ctrl+P / ⌘P
     return (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 'p' || e.key === 'P');
   }
@@ -569,6 +652,14 @@
       } else if (m.kua === 'print') {
         render(m.data);
         window.print();
+      } else if (m.kua === 'pdf') {
+        // Format Srikandi: buat PDF, kirim byte-nya ke halaman form yang mengunduhnya.
+        render(m.data);
+        buatPdf(function (p) {
+          window.parent.postMessage({ kua: 'pdfSiap', bytes: p.bytes.buffer, nama: p.nama }, '*', [p.bytes.buffer]);
+        }, function () {
+          window.parent.postMessage({ kua: 'pdfGagal' }, '*');
+        });
       }
     });
     window.addEventListener('afterprint', function () {
@@ -586,14 +677,30 @@
     new URLSearchParams(window.location.search).forEach(function (v, k) { data[k] = v; });
     render(data);
 
+    // Format Srikandi: tombol menjadi "Unduh PDF" (PDF langsung, tanpa dialog cetak).
+    var srikandi = data.__srikandi === '1';
+    var btnCetak = document.getElementById('btnCetak');
+    if (srikandi) {
+      btnCetak.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
+        'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>' +
+        '<path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>Unduh PDF';
+      var petunjuk = document.querySelector('.tb-hint');
+      if (petunjuk) petunjuk.textContent = 'Cubit layar untuk memperbesar.';
+    }
+
     function cetakMandiri() {
       if (document.querySelector('dialog[open]')) return;
+      if (srikandi) {
+        buatPdf(function (p) { KUAUtil.unduh(p.bytes, p.nama, 'application/pdf'); },
+          function () { window.alert('PDF gagal dibuat. Muat ulang halaman ini, lalu coba lagi.'); });
+        return;
+      }
       // Kertas F4: ingatkan staf menyiapkan kertas F4 sebelum dialog cetak terbuka.
-      if (kertas === 'F4') KUAUtil.konfirmasiF4(function () { window.print(); });
-      else window.print();
+      var cetak = function () { window.print(); };
+      if (kertas === 'F4') KUAUtil.konfirmasiF4(cetak); else cetak();
     }
-    document.getElementById('btnCetak').addEventListener('click', cetakMandiri);
-    // Ctrl+P di tab surat: alur yang sama dengan tombol (termasuk pengingat F4).
+    btnCetak.addEventListener('click', cetakMandiri);
+    // Ctrl+P di tab surat: alur yang sama dengan tombol (pengingat F4, atau Unduh PDF pada Srikandi).
     document.addEventListener('keydown', function (e) {
       if (pintasanCetak(e)) { e.preventDefault(); cetakMandiri(); }
     });
