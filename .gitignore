@@ -5,6 +5,9 @@ Thumbs.db
 # Dokumen contoh surat (berisi nama/NIK/NIP orang sungguhan; repo publik, jangan di-commit)
 contoh-surat/
 
+# Pengaturan Claude Code di komputer ini (izin perintah, jalur lokal); bukan bagian aplikasi
+.claude/
+
 # File hasil tes / sementara
 __*.html
 __*.png
