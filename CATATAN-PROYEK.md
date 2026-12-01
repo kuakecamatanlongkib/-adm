@@ -234,6 +234,10 @@ mengikuti PMA dan tidak boleh "dipercantik".
 - `select` dengan `options:[...]`, opsional `otherValue` → memunculkan kolom teks "lainnya".
   Dipakai: pekerjaan. Isi `options` boleh string (`'ASN'`) atau objek
   (`{value:'plh', text:'Plh. Kepala KUA'}`) bila nilai tersimpan perlu beda dari teks tampilan.
+  Objek boleh diberi `group: 'PNS'` → opsi berurutan dengan grup sama dibungkus `<optgroup>`
+  (dipakai Pangkat/Golongan surat tugas). Catatan: fungsi template yang mengolah nilai pilihan
+  (mis. `barisPangkat`) harus tetap jalan bila nilainya diapit penanda tak terlihat (U+2063/U+2064,
+  lihat *Pratinjau mengikuti kolom*), jadi cari dengan `indexOf`, jangan `^...`.
 - `default: '<nilai>'` → mengisi nilai awal field (mis. `penandatangan` → `'kepala'`).
 
 ## Aturan tata naskah dinas: PMA Nomor 12 Tahun 2026
@@ -370,7 +374,7 @@ pengguna tidak mahir komputer).
   Catatan uji headless: `.click()` lewat skrip tidak dianggap klik pengguna, jadi unduhan bisa diblokir;
   pakai `Input.dispatchMouseEvent`.
 
-## Template yang sudah ada (9)
+## Template yang sudah ada (10)
 1. `puskesmas-laki` — Pengantar Puskesmas, calon pengantin **laki-laki** (pemeriksaan kesehatan).
 2. `puskesmas-perempuan` — Pengantar Puskesmas, calon pengantin **perempuan** (imunisasi TT & cek kehamilan).
 3. `dispensasi-nikah` — Permohonan **Dispensasi Nikah** ke Camat (2 orang: calon suami & istri,
@@ -442,6 +446,31 @@ pengguna tidak mahir komputer).
    > sisa ±14 mm (Format Srikandi ±7 mm); alamat & nama sangat panjang A4 sisa ±1 mm, dengan Format
    > Srikandi pindah ke F4 (`kertasF4BilaTumpah`). Semua 1 halaman, dicek lewat PDF sungguhan.
 
+10. `surat-tugas-penyuluh`: **Surat Tugas Penyuluh Agama Islam** (dari `surat Tugas Penyuluh.docx`,
+    ditambahkan 1-12-2026). Kategori menu **Kepegawaian**. Contohnya draf yang masih bercampur kalimat SK
+    pengangkatan ("nama-nama yang tercantum dalam lampiran Keputusan ini"), Dasar berupa kalimat
+    penjelasan, salah ketik, dan tanggal diketik manual. Keputusan pemilik: **disusun ulang**, untuk
+    **satu orang**, baris "Peran" diganti **Pangkat/Golongan (PNS dan PPPK)**, **tugas diisi staf**.
+    - Bentuk surat tugas: `jenisNaskah: 'Surat Tugas'` + NOMOR, lalu **Menimbang** (a, b; tetap),
+      **Dasar** (1, 2; tetap), "Memberi Tugas" di tengah, **Kepada** (tabel Nama/NIP/Pangkat/Jabatan),
+      **Untuk** (daftar tugas dari field `tugas`), penutup dari contoh (ejaan dirapikan), tanggal di
+      atas jabatan. Semua blok lewat `konsiderans` (lihat *Properti naskah berjudul*).
+    - **Dasar** (diperiksa 1-12-2026): PermenPANRB 9/2021 tentang Jabatan Fungsional Penyuluh Agama
+      (dicabut sebagian oleh PermenPANRB 1/2023, masih dirujuk Permenag 11/2025) dan PMA 24/2024 tentang
+      Organisasi dan Tata Kerja KUA (pengganti PMA 34/2016 jo. 22/2021). Bila berubah, edit `items`
+      blok Dasar di template ini.
+    - **Pangkat/Golongan** satu dropdown berkelompok (`group`): **PNS** I/a sampai IV/e ("Penata Muda
+      (III/a)") dan **PPPK** golongan I sampai XVII (nilai `pppk:IX`). Di surat: PNS → baris
+      "Pangkat/Golongan", PPPK → baris "Golongan : IX" (PPPK tidak berpangkat; `barisPangkat()`).
+    - **NIP** 18 digit, label "NIP" untuk PNS maupun PPPK (seperti contoh; BKN menyebut nomor PPPK
+      "NI PPPK", ganti label bila kantor memakainya). Jabatan bawaan "Penyuluh Agama Islam".
+    - `kertasF4BilaTumpah`: daftar tugas panjang → F4. Data biasa (2 tugas) A4 dengan sisa ±25 mm
+      (Format Srikandi).
+    - Diuji 1-12-2026 (Chrome headless + DevTools, server lokal): validasi kolom wajib & NIP 17 digit,
+      sorotan pratinjau semua kolom (termasuk "IX" PPPK dan "Untuk" saat daftar kosong), 9 tugas → F4
+      lalu kembali A4, Unduh PDF dengan klik mouse (PDF berisi teks, tata letak sama dengan pratinjau),
+      form 360 px tanpa gulir horizontal. Rekomendasi SIMAS (pemakai `konsiderans` lain) tetap sama.
+
 ### Properti khusus tata letak formulir (dipakai N7)
 - `formLayout: true` → kop teks rata tengah tanpa logo/garis (bukan kop 3 kolom standar).
 - `lampiranRef: [...]` → teks kecil kiri atas (mis. "Lampiran XI" / dasar hukum).
@@ -468,7 +497,11 @@ pengguna tidak mahir komputer).
   → baris judul kapital di bawahnya; lalu "NOMOR: ...". Nomor tidak tampil di kiri atas.
 - `tanggalDiTtd: true` → tempat-tanggal di atas jabatan pada blok tanda tangan.
 - `konsiderans: [{label, items(d), gaya:'huruf'}]` → blok "Dasar :" / "Menimbang :" bernomor
-  1. 2. / a. b.; butir kosong dibuang, tanda baca akhir dirapikan (";" lalu ".").
+  1. 2. / a. b.; butir kosong dibuang, tanda baca akhir dirapikan (";" lalu "."). Blok tanpa butir
+  tidak tampil, kecuali diberi `selaluTampil: true` (Untuk pada surat tugas, agar tempatnya terlihat
+  di pratinjau). Bentuk lain di daftar yang sama (surat tugas): `{tengah: 'Memberi Tugas'}` → baris
+  di tengah; `{label: 'Kepada', baris(d)}` → tabel `[label, nilai]` di kanan label (`surat.css`:
+  `table.konsiderans table.data`).
 - `letterRows` menerima `{ text: '...' | function(d), indent: true }` → kalimat biasa di antara
   dua tabel data (mis. "dengan ini menerangkan bahwa:"); `indent` = alinea menjorok.
 - Konstanta `BARIS_PENANDA_TANGAN` (Nama/NIP/Jabatan, ikut Kepala/Plh) dipakai ulang.
@@ -496,7 +529,7 @@ pengguna tidak mahir komputer).
   (gaya `.kua-dialog` ada di `styles.css` **dan** `surat.css`); `fn` dipanggil setelah dialog dihapus.
   `KUAUtil.konfirmasiF4(fn)` → pengingat kertas F4 sebelum mencetak.
   `KUAUtil.unduh(byte, nama, jenis)` → simpan sebagai file unduhan; `KUAUtil.namaFile(judul, '.pdf')`
-  → nama file aman (tanpa `/ \ : * ? " < > |`).
+  → nama file aman (tanpa `/ \ : * ? " < > |`, titik di akhir dibuang agar "S.Ag." tidak jadi "S.Ag..pdf").
 
 ## Cara menambah template baru
 1. (Bila perlu field baru) tambahkan di `KUA_FIELDS` (`assets/templates.js`).

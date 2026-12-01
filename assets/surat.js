@@ -6,7 +6,7 @@
  *  1. Surat dinas (bawaan)  : Nomor/Sifat/Lampiran/Hal di kiri, tempat-tanggal di
  *                             kanan sebaris Nomor, lalu "Yth." dan isi surat.
  *  2. Naskah berjudul        : template dengan `jenisNaskah` (Surat Keterangan,
- *                             Rekomendasi, Ikrar) -> judul + NOMOR di tengah,
+ *                             Rekomendasi, Ikrar, Surat Tugas) -> judul + NOMOR di tengah,
  *                             tempat-tanggal di atas jabatan penanda tangan.
  *  3. Formulir (formLayout)  : mis. Model N7 — mengikuti bentuk formulirnya sendiri
  *                             (Kepdirjen Bimas Islam 473/2020), tidak diubah.
@@ -163,20 +163,35 @@
 
     var salamHTML = tpl.salam ? '<div class="salam">Assalamu\'alaikum Wr. Wb.</div>' : '';
 
-    // --- Dasar / Menimbang (rekomendasi): label : daftar bernomor 1. 2. / a. b. ---
-    // Butir kosong dibuang; tanda baca akhir dirapikan (";" lalu "." pada butir terakhir).
+    // --- Blok berlabel "Label : isi" ---
+    // Rekomendasi: Dasar / Menimbang. Surat tugas: Menimbang, Dasar, "Memberi Tugas", Kepada, Untuk.
+    //   {label, items(d), gaya}  -> daftar bernomor 1. 2. / a. b. Butir kosong dibuang; tanda baca
+    //                               akhir dirapikan (";" lalu "." pada butir terakhir). Blok tanpa
+    //                               butir tidak tampil, kecuali `selaluTampil`.
+    //   {label, baris(d)}        -> tabel [label, nilai] di dalam blok (Kepada: Nama/NIP/...).
+    //   {tengah: '...'}          -> satu baris di tengah, tanpa label.
     var konsHTML = '';
     (tpl.konsiderans || []).forEach(function (k) {
-      var items = (val(k.items) || []).map(function (s) {
-        return String(s || '').trim().replace(/[;.,]+$/, '');
-      }).filter(function (s) { return s; });
-      if (!items.length) return;
-      var lis = items.map(function (s, i) {
-        return '<li>' + esc(s + (i === items.length - 1 ? '.' : ';')) + '</li>';
-      }).join('');
+      if (k.tengah) {
+        konsHTML += '<div class="kons-tengah">' + esc(val(k.tengah)) + '</div>';
+        return;
+      }
+      var isiSel;
+      if (k.baris) {
+        isiSel = tabel(val(k.baris) || []);
+      } else {
+        var items = (val(k.items) || []).map(function (s) {
+          return String(s || '').trim().replace(/[;.,]+$/, '');
+        }).filter(function (s) { return s; });
+        if (!items.length && !k.selaluTampil) return;
+        var lis = items.map(function (s, i) {
+          return '<li>' + esc(s + (i === items.length - 1 ? '.' : ';')) + '</li>';
+        }).join('');
+        isiSel = lis ? '<ol class="butir"' + (k.gaya === 'huruf' ? ' type="a"' : '') + '>' + lis + '</ol>' : '';
+      }
       konsHTML += '<table class="konsiderans"><tr>' +
         '<td class="label">' + esc(k.label) + '</td><td class="sep">:</td>' +
-        '<td><ol class="butir"' + (k.gaya === 'huruf' ? ' type="a"' : '') + '>' + lis + '</ol></td>' +
+        '<td>' + isiSel + '</td>' +
         '</tr></table>';
     });
 

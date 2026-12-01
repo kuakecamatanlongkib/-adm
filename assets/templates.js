@@ -26,6 +26,10 @@
  *    konsiderans: [{label:'Dasar', items(d)}, {label:'Menimbang', gaya:'huruf', items(d)}],
  *    ...pembuka, letterRows, isi, penutup seperti di atas
  *  }
+ *  Surat tugas memakai `konsiderans` yang sama untuk seluruh batang tubuhnya:
+ *    {tengah:'Memberi Tugas'}            -> baris di tengah
+ *    {label:'Kepada', baris(d)}          -> tabel [label, nilai] di kanan label
+ *    {label:'Untuk', items(d), selaluTampil:true} -> tetap tampil walau daftar kosong
  *
  *  C. FORMULIR (formLayout: true) — mis. Model N7, mengikuti bentuk formulirnya.
  *
@@ -254,6 +258,38 @@ window.KUA_FIELDS = {
     options: ['Belum Kawin', 'Cerai Hidup', 'Cerai Mati']
   },
 
+  // --- Field untuk Surat Tugas Penyuluh Agama Islam ---
+  // NIP PNS dan NI PPPK sama-sama 18 digit; di surat keduanya berlabel "NIP" (seperti contoh dari KUA).
+  nipPegawai: {
+    label: 'NIP', type: 'text', required: true, half: true, inputmode: 'numeric', maxlength: 18,
+    placeholder: '18 digit (PNS maupun PPPK)',
+    validate: function (v) { return /^\d{18}$/.test(v) ? null : 'NIP harus 18 digit angka.'; }
+  },
+  // Satu daftar berkelompok: PNS (pangkat + golongan ruang) dan PPPK (golongan saja, tanpa pangkat).
+  // Nilai PPPK berawalan "pppk:" -> surat menulis baris "Golongan" (lihat barisPangkat()).
+  pangkatGolongan: {
+    label: 'Pangkat/Golongan', type: 'select', required: true, half: true,
+    options: [
+      ['Juru Muda', 'I/a'], ['Juru Muda Tingkat I', 'I/b'], ['Juru', 'I/c'], ['Juru Tingkat I', 'I/d'],
+      ['Pengatur Muda', 'II/a'], ['Pengatur Muda Tingkat I', 'II/b'], ['Pengatur', 'II/c'], ['Pengatur Tingkat I', 'II/d'],
+      ['Penata Muda', 'III/a'], ['Penata Muda Tingkat I', 'III/b'], ['Penata', 'III/c'], ['Penata Tingkat I', 'III/d'],
+      ['Pembina', 'IV/a'], ['Pembina Tingkat I', 'IV/b'], ['Pembina Utama Muda', 'IV/c'],
+      ['Pembina Utama Madya', 'IV/d'], ['Pembina Utama', 'IV/e']
+    ].map(function (p) {
+      var teks = p[0] + ' (' + p[1] + ')';
+      return { value: teks, text: teks, group: 'PNS' };
+    }).concat(['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV', 'XVI', 'XVII']
+      .map(function (g) { return { value: 'pppk:' + g, text: 'Golongan ' + g, group: 'PPPK' }; }))
+  },
+  jabatanPegawai: {
+    label: 'Jabatan', type: 'text', required: true, default: 'Penyuluh Agama Islam',
+    placeholder: 'contoh: Penyuluh Agama Islam Ahli Pertama'
+  },
+  tugas: {
+    label: 'Tugas', type: 'list', required: true, addLabel: '+ Tambah tugas',
+    placeholder: 'contoh: Memberikan bimbingan dan penyuluhan agama Islam kepada masyarakat'
+  },
+
   // --- Penanda tangan (dipakai semua surat, lihat config.js) ---
   penandatangan: {
     label: 'Ditandatangani oleh', type: 'select', required: true,
@@ -330,6 +366,14 @@ function barisCatinN10(d, pihak) {
     { label: 'Tempat Tinggal', value: s ? d.alamatSuami : d.alamatIstri },
     { label: 'Status Perkawinan', value: s ? d.statusSuami : d.statusIstri }
   ];
+}
+
+// Surat Tugas: PNS -> "Pangkat/Golongan : Penata Muda (III/a)"; PPPK -> "Golongan : IX" (PPPK tidak berpangkat).
+// Dicari dengan indexOf, bukan /^pppk:/: sorotan pratinjau membangun surat dengan penanda tak
+// terlihat di awal nilai (surat.js rentangKolom), dan label baris harus tetap sama.
+function barisPangkat(d) {
+  var v = String(d.pangkatGolongan || '');
+  return v.indexOf('pppk:') !== -1 ? ['Golongan', v.replace('pppk:', '')] : ['Pangkat/Golongan', v];
 }
 
 /* ---------------------------------------------------------------------------
@@ -739,6 +783,61 @@ window.KUA_TEMPLATES = [
       }
     },
     penutup: 'Demikian rekomendasi ini dibuat untuk dipergunakan seperlunya.'
+  },
+
+  {
+    id: 'surat-tugas-penyuluh',
+    nama: 'Surat Tugas Penyuluh Agama Islam',
+    kategori: 'Kepegawaian',
+    deskripsi: 'Penugasan seorang Penyuluh Agama Islam (PNS atau PPPK) oleh Kepala KUA.',
+    placeholder: {
+      nomor: 'contoh: B/123/KUA.01.23.05/[kode klasifikasi]/12/2026',
+      nama: 'Nama lengkap, boleh dengan gelar'
+    },
+
+    // Dari contoh "surat Tugas Penyuluh.docx" (1-12-2026), disusun ulang dalam bentuk surat tugas:
+    // Menimbang, Dasar, "Memberi Tugas", Kepada, Untuk. Menimbang & Dasar tetap (keputusan pemilik);
+    // tugas diisi staf. Semua blok memakai `konsiderans` (label : isi), lihat surat.js.
+    jenisNaskah: 'Surat Tugas',
+    tanggalDiTtd: true,
+    // Jumlah tugas bebas: bila daftar panjang tidak muat A4, kertas otomatis F4 (huruf tetap 12 pt).
+    kertasF4BilaTumpah: true,
+
+    formFields: [
+      'nomor', 'tanggal',
+      '#Penyuluh yang Ditugaskan', 'nama', 'nipPegawai', 'pangkatGolongan', 'jabatanPegawai',
+      '#Penugasan', 'tugas'
+    ],
+
+    konsiderans: [
+      {
+        label: 'Menimbang', gaya: 'huruf', items: [
+          'bahwa dalam rangka meningkatkan kualitas bimbingan dan penyuluhan agama Islam kepada masyarakat ' +
+            'di wilayah Kecamatan Longkib, Kota Subulussalam, perlu menugaskan Penyuluh Agama Islam',
+          'bahwa yang namanya tercantum dalam surat tugas ini dipandang cakap dan mampu untuk melaksanakan tugas tersebut'
+        ]
+      },
+      {
+        // Diperiksa 1-12-2026: PermenPANRB 9/2021 masih berlaku (dicabut sebagian oleh PermenPANRB
+        // 1/2023); PMA 24/2024 menggantikan PMA 34/2016 jo. PMA 22/2021 tentang Ortaker KUA.
+        label: 'Dasar', items: [
+          'Peraturan Menteri Pendayagunaan Aparatur Negara dan Reformasi Birokrasi Nomor 9 Tahun 2021 ' +
+            'tentang Jabatan Fungsional Penyuluh Agama',
+          'Peraturan Menteri Agama Nomor 24 Tahun 2024 tentang Organisasi dan Tata Kerja Kantor Urusan Agama'
+        ]
+      },
+      { tengah: 'Memberi Tugas' },
+      {
+        label: 'Kepada', baris: function (d) {
+          return [['Nama', d.nama], ['NIP', d.nipPegawai], barisPangkat(d), ['Jabatan', d.jabatanPegawai]];
+        }
+      },
+      // Tetap tampil walau belum diisi, agar staf melihat tempat daftar tugas di pratinjau.
+      { label: 'Untuk', items: function (d) { return daftar(d.tugas); }, selaluTampil: true }
+    ],
+
+    penutup: 'Demikian surat tugas ini dibuat untuk dilaksanakan dengan penuh tanggung jawab ' +
+      'dan dipergunakan sebagaimana mestinya.'
   }
 ];
 

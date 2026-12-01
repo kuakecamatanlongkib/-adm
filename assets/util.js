@@ -163,7 +163,9 @@
   }
   // Judul surat -> nama file yang aman di Windows/HP (tanpa / \ : * ? " < > |).
   function namaFile(judul, ekstensi) {
-    var s = String(judul || 'Surat').replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim();
+    // Titik di akhir dibuang: nama bergelar ("..., S.Ag.") tidak menjadi "S.Ag..pdf".
+    var s = String(judul || 'Surat').replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim()
+      .replace(/[.\s]+$/, '');
     return (s || 'Surat') + (ekstensi || '');
   }
 

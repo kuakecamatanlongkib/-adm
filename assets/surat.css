@@ -179,6 +179,12 @@ table.konsiderans td.label { width: 96px; }
 table.konsiderans td.sep { width: 14px; }
 ol.butir { margin: 0; padding-left: 1.6em; }
 ol.butir li { padding: 0 0 2px; }
+/* Surat tugas: "Memberi Tugas" di tengah, lalu tabel data di dalam blok "Kepada".
+   Baris tabel sejajar dengan label "Kepada" (tanpa margin atas, jarak baris sama dengan butir). */
+.kons-tengah { text-align: center; margin: 1.15em 0; }
+table.konsiderans table.data { margin: 0; }
+table.konsiderans table.data td { padding: 0 0 2px; }
+table.konsiderans table.data td.label { width: 150px; }
 
 /* Isi surat */
 .tujuan { margin: 14px 0; }

@@ -172,11 +172,20 @@
       var opts = '<option value="" disabled selected>Pilih salah satu</option>';
       // Opsi boleh string ('ASN') atau objek ({ value:'plh', text:'Plh. Kepala KUA' })
       // bila nilai yang disimpan perlu berbeda dari teks yang ditampilkan.
+      // Objek ber-`group` (mis. 'PNS' / 'PPPK') dikelompokkan dalam <optgroup>.
+      var grupAktif = '';
       (def.options || []).forEach(function (o) {
         var v = (o && o.value != null) ? o.value : o;
         var t = (o && o.text != null) ? o.text : o;
+        var g = (o && o.group) || '';
+        if (g !== grupAktif) {
+          if (grupAktif) opts += '</optgroup>';
+          if (g) opts += '<optgroup label="' + KUAUtil.esc(g) + '">';
+          grupAktif = g;
+        }
         opts += '<option value="' + KUAUtil.esc(v) + '">' + KUAUtil.esc(t) + '</option>';
       });
+      if (grupAktif) opts += '</optgroup>';
       // `required` hanya untuk gaya: opsi kosong tampil abu-abu (form tetap novalidate).
       control = '<select class="input" ' + attrs + (def.required ? ' required' : '') + '>' + opts + '</select>';
       if (def.otherValue) {
