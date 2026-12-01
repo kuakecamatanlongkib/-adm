@@ -2,6 +2,16 @@
 
 Dokumen ini merangkum apa yang sudah dikerjakan agar mudah dilanjutkan suatu saat nanti.
 
+## Bug terbuka (baca sebelum mengerjakan apa pun)
+1. **Formulir Cuti menerima Jenis ASN PPPK dengan NIP PNS** (dilaporkan pemilik 1-12-2026, belum diperbaiki).
+   Ulangi: isi Nama & NIP PNS dengan benar (Jenis ASN = PNS), lalu ganti Jenis ASN ke PPPK. Tidak ada tanda
+   merah; kolom TMT PPPK muncul, masa kerja dihitung dari TMT ketikan (bukan NIP), surat bisa dicetak dengan
+   status ASN salah. Penyebab: `cekNipPns()` (`assets/templates.js`) hanya menolak arah sebaliknya (PNS + NI PPPK).
+   Usulan perbaikan: (a) dari NIP, PPPK + digit 13-14 = bulan sah (01-12) ditolak "Ini NIP PNS. Pilih Jenis ASN
+   PNS." (di rekap semua NI PPPK berkode "21"); (b) lebih pasti, Apps Script mengirim `jenis` dari kolom
+   "Pangkat / Golongan" rekap ("III/a" = PNS, angka Romawi = PPPK) bila nama & NIP cocok, lalu aplikasi menolak
+   Jenis ASN yang berbeda. Setelah diperbaiki & diuji dua arah lewat MCP, hapus butir ini.
+
 ## Apa ini
 Aplikasi web statis untuk membuat **surat pengantar KUA Kecamatan Longkib**.
 Berjalan **sepenuhnya di browser** (tanpa server), dipakai seimbang dari komputer dan HP.
