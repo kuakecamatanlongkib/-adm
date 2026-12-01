@@ -701,6 +701,10 @@ Web app yang menjawab sisa cuti per NIP untuk Formulir Cuti (dibuat 1-12-2026 le
   Riwayat deploy: v1 SpreadsheetApp (gagal: perlu izin tulis), v2 Sheets API, v3 Properti Skrip, v4 namaCocok, v5 wajib nama, v6 nama mirip (salah ketik kecil).
 - **File rekap berganti:** editor skrip > Setelan Project > Properti Skrip > `SHEET_ID` = ID file baru (dan
   `NAMA_TAB` bila nama tab bukan "KUA") > Simpan. Tanpa deploy ulang; alamat web app & aplikasi tetap.
+  Diuji 1-12-2026 (pemilik mengubah setelan di Chrome biasa, hasil diperiksa lewat MCP di situs live): `NAMA_TAB` =
+  "Kantor Kemenag" → langsung dibaca tab itu (pegawai KUA "NIP tidak ada di rekap cuti. Isi manual.", pegawai
+  Kankemenag ada); properti dihapus → kembali ke tab KUA. Google menolak login di Chrome yang dikendalikan MCP
+  ("This browser or app may not be secure"), jadi setelan skrip diubah pemilik sendiri.
 - **Ubah kode:** salin `apps-script/` ke folder di LUAR repo, isi `SHEET_ID` asli, lalu `clasp push --force` dan
   `clasp update-deployment <deploymentId>` (alamat tetap). `clasp` login dengan akun KUA di atas. Login
   `clasp` akun klinik (hajaraswadklinikgigi@gmail.com) sudah dihapus dari komputer ini atas permintaan pemilik.
