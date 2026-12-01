@@ -77,6 +77,52 @@
       });
   }
 
+  // Angka -> kata (1 sampai 999): 4 -> 'empat', 12 -> 'dua belas', 115 -> 'seratus lima belas'.
+  // Dipakai "Selama 4 (empat) Hari" pada formulir cuti. Di luar rentang -> angka apa adanya.
+  var SATUAN = ['nol', 'satu', 'dua', 'tiga', 'empat', 'lima', 'enam', 'tujuh', 'delapan', 'sembilan', 'sepuluh', 'sebelas'];
+  function terbilang(n) {
+    n = Math.floor(Number(n));
+    if (isNaN(n) || n < 0 || n > 999) return String(n);
+    if (n < 12) return SATUAN[n];
+    if (n < 20) return SATUAN[n - 10] + ' belas';
+    if (n < 100) return SATUAN[Math.floor(n / 10)] + ' puluh' + (n % 10 ? ' ' + SATUAN[n % 10] : '');
+    var ratus = Math.floor(n / 100), sisa = n % 100;
+    return (ratus === 1 ? 'seratus' : SATUAN[ratus] + ' ratus') + (sisa ? ' ' + terbilang(sisa) : '');
+  }
+
+  // Hari kerja dari tanggal mulai sampai selesai (keduanya ikut dihitung): Senin sampai Jumat,
+  // dikurangi libur nasional & cuti bersama di window.KUA_LIBUR (assets/libur.js).
+  // -> null bila tanggal belum lengkap / terbalik, atau
+  //    { hari, akhirPekan (jumlah Sabtu/Minggu), dilewati: [{iso, nama, jenis:'libur'|'cuti bersama'}],
+  //      tanpaData: [tahun yang belum ada datanya] }
+  function hariKerja(mulai, selesai) {
+    function keTanggal(iso) {
+      var p = String(iso || '').split('-');
+      if (p.length !== 3) return null;
+      var t = new Date(+p[0], +p[1] - 1, +p[2]);
+      return isNaN(t.getTime()) ? null : t;
+    }
+    var a = keTanggal(mulai), b = keTanggal(selesai);
+    if (!a || !b || b < a) return null;
+    var data = window.KUA_LIBUR || {};
+    var hasil = { hari: 0, akhirPekan: 0, dilewati: [], tanpaData: [] };
+    for (var t = a, n = 0; t <= b && n < 4000; t = new Date(t.getFullYear(), t.getMonth(), t.getDate() + 1), n++) {
+      var th = t.getFullYear();
+      var iso = th + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0');
+      var dt = data[th];
+      if (!dt && hasil.tanpaData.indexOf(th) === -1) hasil.tanpaData.push(th);
+      if (t.getDay() === 0 || t.getDay() === 6) { hasil.akhirPekan++; continue; }
+      var libur = dt && dt.liburNasional && dt.liburNasional[iso];
+      var cuti = dt && dt.cutiBersama && dt.cutiBersama[iso];
+      if (libur || cuti) {
+        hasil.dilewati.push({ iso: iso, nama: libur || cuti, jenis: libur ? 'libur' : 'cuti bersama' });
+        continue;
+      }
+      hasil.hari++;
+    }
+    return hasil;
+  }
+
   // Gabungan "Tempat, Tanggal Lahir" yang sering dipakai antar-template.
   function tempatTanggalLahir(d) {
     var t = d.tempatLahir || '';
@@ -88,10 +134,17 @@
   // (data.penandatangan, mis. 'plh'), atau entri pertama config sebagai default.
   // Dipakai surat.js untuk blok tanda tangan, dan oleh template yang perlu
   // menyebut identitas penanda tangan di badan surat.
+  // Entri ber-`manual: true` (Plh): nama & NIP diambil dari isian form (namaPlhKua, nipPlhKua).
   function ttdAktif(d) {
     var daftar = (window.KUA_CONFIG && window.KUA_CONFIG.penandatangan) || [];
     var dipilih = daftar.filter(function (p) { return p.id === (d && d.penandatangan); })[0];
-    return dipilih || daftar[0] || {};
+    var t = dipilih || daftar[0] || {};
+    if (!t.manual) return t;
+    var salin = {};
+    for (var k in t) salin[k] = t[k];
+    salin.nama = (d && d.namaPlhKua) || '';
+    salin.nip = (d && d.nipPlhKua) || '';
+    return salin;
   }
 
   // 'NIP. 199606192022031003' -> '199606192022031003' (untuk baris berlabel "NIP")
@@ -175,6 +228,8 @@
     todayISO: todayISO,
     tglIndo: tglIndo,
     hariIndo: hariIndo,
+    terbilang: terbilang,
+    hariKerja: hariKerja,
     titleCase: titleCase,
     titleCaseAll: titleCaseAlamat,   // transform 'titlecaseall' (hanya dipakai kolom alamat)
     esc: esc,

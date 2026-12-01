@@ -33,6 +33,9 @@
  *
  *  C. FORMULIR (formLayout: true) — mis. Model N7, mengikuti bentuk formulirnya.
  *
+ *  D. SUSUNAN KHUSUS (susun: function(d, h)) — seluruh isi lembar disusun template sendiri,
+ *     mis. Formulir Cuti (bentuk formulir BKN bertabel, tanpa kop).
+ *
  *  KOP & tanda tangan diambil dari config.js.
  */
 
@@ -55,7 +58,22 @@ window.KUA_FIELDS = {
   },
   nama: {
     label: 'Nama', type: 'text', required: true, placeholder: 'Nama lengkap',
-    transform: 'titlecase'   // awal tiap kata otomatis huruf besar
+    transform: 'titlecase',   // awal tiap kata otomatis huruf besar
+    // Formulir Cuti: nama & NIP harus milik orang yang sama menurut rekap cuti (permintaan pemilik).
+    // Jawaban rekap datang belakangan -> periksaUlang (app.js) memeriksa lagi saat jawaban tiba.
+    periksaLangsung: ['nipPegawai'], periksaUlang: true,
+    validate: function (v, d) {
+      if (!d || d.__t !== 'formulir-cuti') return null;
+      var r = rekapSisaCuti(d);
+      return r && r.status === 'namaBeda' ? 'Nama tidak cocok dengan NIP di rekap cuti.' : null;
+    },
+    // Peringatan kuning (tidak memblokir cetak): ejaan sedikit berbeda dengan rekap. Rekap sendiri bisa salah
+    // ketik, jadi nama di formulir tetap mengikuti ketikan staf.
+    petunjuk: function (d) {
+      if (!d || d.__t !== 'formulir-cuti') return '';
+      var r = rekapSisaCuti(d);
+      return r && r.mirip ? 'Ejaan nama sedikit berbeda dengan rekap cuti. Periksa kembali.' : '';
+    }
   },
   nik: {
     label: 'NIK', type: 'text', required: true, inputmode: 'numeric', maxlength: 16,
@@ -66,7 +84,7 @@ window.KUA_FIELDS = {
     placeholder: 'contoh: Subulussalam', transform: 'titlecase'
   },
   tanggalLahir: {
-    label: 'Tanggal Lahir', type: 'date', required: true, half: true
+    label: 'Tanggal Lahir', type: 'date', required: true, half: true, maks: 'today'
   },
   pekerjaan: {
     label: 'Pekerjaan', type: 'select', required: true,
@@ -100,7 +118,7 @@ window.KUA_FIELDS = {
     validate: cekNIK
   },
   tlSuami: { label: 'Tempat Lahir', type: 'text', required: true, half: true, transform: 'titlecase', placeholder: 'contoh: Subulussalam' },
-  tglSuami: { label: 'Tanggal Lahir', type: 'date', required: true, half: true },
+  tglSuami: { label: 'Tanggal Lahir', type: 'date', required: true, half: true, maks: 'today' },
   alamatSuami: { label: 'Alamat', type: 'textarea', required: true, transform: 'titlecaseall', placeholder: 'Alamat lengkap' },
 
   namaIstri: { label: 'Nama', type: 'text', required: true, transform: 'titlecase', placeholder: 'Nama lengkap' },
@@ -109,7 +127,7 @@ window.KUA_FIELDS = {
     validate: cekNIK
   },
   tlIstri: { label: 'Tempat Lahir', type: 'text', required: true, half: true, transform: 'titlecase', placeholder: 'contoh: Subulussalam' },
-  tglIstri: { label: 'Tanggal Lahir', type: 'date', required: true, half: true },
+  tglIstri: { label: 'Tanggal Lahir', type: 'date', required: true, half: true, maks: 'today' },
   alamatIstri: { label: 'Alamat', type: 'textarea', required: true, transform: 'titlecaseall', placeholder: 'Alamat lengkap' },
 
   rencanaAkad: { label: 'Rencana Akad Nikah', type: 'date', required: true },
@@ -174,7 +192,7 @@ window.KUA_FIELDS = {
     validate: cekNIK
   },
   tlWali: { label: 'Tempat Lahir', type: 'text', required: true, half: true, transform: 'titlecase', placeholder: 'contoh: Subulussalam' },
-  tglWali: { label: 'Tanggal Lahir', type: 'date', required: true, half: true },
+  tglWali: { label: 'Tanggal Lahir', type: 'date', required: true, half: true, maks: 'today' },
   kwnWali: { label: 'Kewarganegaraan', type: 'text', required: true, default: 'Indonesia', transform: 'titlecase' },
   alamatWali: { label: 'Alamat', type: 'textarea', required: true, transform: 'titlecaseall', placeholder: 'Alamat lengkap' },
   hubunganWali: {
@@ -260,10 +278,22 @@ window.KUA_FIELDS = {
 
   // --- Field untuk Surat Tugas Penyuluh Agama Islam ---
   // NIP PNS dan NI PPPK sama-sama 18 digit; di surat keduanya berlabel "NIP" (seperti contoh dari KUA).
+  // validate(v, d): d = seluruh isian form. Formulir cuti (ada jenisAsn): bila Jenis ASN = PNS,
+  // digit tahun & bulan pengangkatan diperiksa (masa kerja dihitung dari situ), sehingga NI PPPK
+  // yang terpilih sebagai PNS tertolak. `periksaLangsung`: diperiksa begitu 18 digit selesai
+  // diketik dan setiap Jenis ASN diganti, tanpa menunggu tombol Cetak (lihat app.js).
   nipPegawai: {
     label: 'NIP', type: 'text', required: true, half: true, inputmode: 'numeric', maxlength: 18,
     placeholder: '18 digit (PNS maupun PPPK)',
-    validate: function (v) { return /^\d{18}$/.test(v) ? null : 'NIP harus 18 digit angka.'; }
+    periksaLangsung: ['jenisAsn'],
+    // Formulir cuti: terkunci sampai Jenis ASN dipilih (permintaan pemilik). Surat tanpa kolom
+    // jenisAsn (Surat Tugas) tidak terpengaruh.
+    aktifBila: { kolom: 'jenisAsn', placeholder: 'Pilih Jenis ASN dulu' },
+    validate: function (v, d) {
+      if (!/^\d{18}$/.test(v)) return 'NIP harus 18 digit angka.';
+      if (d && d.jenisAsn === 'PNS') return cekNipPns(v);
+      return null;
+    }
   },
   // Satu daftar berkelompok: PNS (pangkat + golongan ruang) dan PPPK (golongan saja, tanpa pangkat).
   // Nilai PPPK berawalan "pppk:" -> surat menulis baris "Golongan" (lihat barisPangkat()).
@@ -288,6 +318,103 @@ window.KUA_FIELDS = {
   tugas: {
     label: 'Tugas', type: 'list', required: true, addLabel: '+ Tambah tugas',
     placeholder: 'contoh: Memberikan bimbingan dan penyuluhan agama Islam kepada masyarakat'
+  },
+
+  // --- Field untuk Formulir Permintaan dan Pemberian Cuti ---
+  // Tanpa nilai bawaan (permintaan pemilik): staf wajib memilih sendiri, agar tidak keliru PNS.
+  jenisAsn: { label: 'Jenis ASN', type: 'select', required: true, half: true, options: ['PNS', 'PPPK'] },
+  // NI PPPK tidak memuat bulan pengangkatan (digit 13-14 = frekuensi pengangkatan), jadi masa kerja
+  // PPPK dihitung dari TMT. `tampilBila`: kolom hanya tampil (dan hanya wajib) bila Jenis ASN = PPPK.
+  // TMT PPPK diketik staf (pemilik: data TMT per angkatan tidak tersedia; kolom ketik sudah cukup).
+  // maks: 'today' -> kalender tidak menawarkan tanggal sesudah hari ini (TMT di masa depan tidak masuk akal).
+  tmtPppk: {
+    label: 'TMT PPPK (tanggal mulai kerja)', type: 'date', required: true, maks: 'today',
+    validate: function (v, d) { return d && d.tanggal && v > d.tanggal ? 'TMT harus sebelum tanggal surat.' : null; },
+    tampilBila: { kolom: 'jenisAsn', nilai: 'PPPK' }
+  },
+  jabatanCuti: {
+    label: 'Jabatan', type: 'select', required: true,
+    options: [].concat(
+      ['Penghulu', 'Penyuluh Agama Islam'].reduce(function (semua, jf) {
+        return semua.concat(['Ahli Pertama', 'Ahli Muda', 'Ahli Madya', 'Ahli Utama'].map(function (j) {
+          return { value: jf + ' - ' + j, text: jf + ' - ' + j, group: jf };
+        }));
+      }, []),
+      [{ value: 'Penata Layanan Operasional', text: 'Penata Layanan Operasional', group: 'Pelaksana' }]
+    )
+  },
+  jenisCuti: {
+    label: 'Jenis Cuti', type: 'select', required: true, default: 'Cuti Tahunan',
+    options: ['Cuti Tahunan', 'Cuti Besar', 'Cuti Sakit', 'Cuti Melahirkan', 'Cuti Karena Alasan Penting',
+      'Cuti di Luar Tanggungan Negara']
+  },
+  alasanCuti: { label: 'Alasan Cuti', type: 'textarea', required: true, placeholder: 'contoh: Acara keluarga' },
+  tglMulaiCuti: { label: 'Mulai Tanggal', type: 'date', required: true, half: true },
+  // Lamanya cuti tidak diketik (permintaan pemilik): dihitung dari kedua tanggal, hari kerja
+  // Senin-Jumat dikurangi tanggal merah & cuti bersama (assets/libur.js, KUAUtil.hariKerja).
+  tglSelesaiCuti: {
+    label: 'Sampai Tanggal', type: 'date', required: true, half: true,
+    periksaLangsung: ['tglMulaiCuti'],
+    validate: function (v, d) {
+      if (d && d.tglMulaiCuti && v < d.tglMulaiCuti) return 'Harus sesudah tanggal mulai.';
+      var h = KUAUtil.hariKerja(d && d.tglMulaiCuti, v);
+      if (h && h.tanpaData.length) return 'Data libur ' + h.tanpaData.join(' dan ') + ' belum ada. Hubungi pengelola aplikasi.';
+      if (h && !h.hari) return 'Tidak ada hari kerja di rentang ini.';
+      return null;
+    }
+  },
+  // type 'info': bukan isian, hanya keterangan yang dihitung ulang setiap form berubah (app.js).
+  lamaCutiInfo: { label: 'Lamanya Cuti', type: 'info', isi: function (d) { return infoLamaCuti(d); } },
+  // Catatan cuti tahunan: sisa cuti 2 tahun lalu, 1 tahun lalu, tahun berjalan (third -> 3 kolom sebaris).
+  // `otomatis(d)`: bila pegawai & tahun cutinya ada di rekap (Google Sheet, assets/rekap-cuti.js), nilai
+  // diisi dan dikunci; bila tidak, kolom dibuka untuk diisi manual (permintaan pemilik).
+  sisaCutiN2: {
+    label: 'Sisa N-2', type: 'text', third: true, inputmode: 'numeric', maxlength: 2, placeholder: 'hari',
+    otomatis: function (d) { var r = rekapSisaCuti(d); return r && r.status === 'ada' ? { nilai: r.n2 } : null; }
+  },
+  sisaCutiN1: {
+    label: 'Sisa N-1', type: 'text', third: true, inputmode: 'numeric', maxlength: 2, placeholder: 'hari',
+    otomatis: function (d) { var r = rekapSisaCuti(d); return r && r.status === 'ada' ? { nilai: r.n1 } : null; }
+  },
+  sisaCutiN: {
+    label: 'Sisa N', type: 'text', third: true, inputmode: 'numeric', maxlength: 2, placeholder: 'hari',
+    otomatis: function (d) { var r = rekapSisaCuti(d); return r && r.status === 'ada' ? { nilai: r.n } : null; }
+  },
+  sisaCutiInfo: { label: '', type: 'info', isi: function (d) { return infoSisaCuti(d); } },
+  alamatCuti: {
+    label: 'Alamat Selama Menjalankan Cuti', type: 'textarea', required: true, transform: 'titlecaseall',
+    placeholder: 'Alamat lengkap'
+  },
+  telpCuti: {
+    label: 'Nomor Telepon/HP', type: 'text', required: true, inputmode: 'numeric', maxlength: 14,
+    placeholder: 'contoh: 081234567890'
+  },
+  // Plh. Kepala KUA: nama & NIP diketik staf di SEMUA surat (permintaan pemilik 1-12-2026). Kolom muncul
+  // saat "Plh." dipilih pada "Ditandatangani oleh"; KUAUtil.ttdAktif memakai isian ini.
+  // Naskah dinas PMA: nama tanpa gelar; Formulir Cuti mengganti contoh isiannya (dengan gelar).
+  namaPlhKua: {
+    label: 'Nama Plh. Kepala KUA', type: 'text', required: true, transform: 'titlecase',
+    placeholder: 'Nama lengkap tanpa gelar', tampilBila: { kolom: 'penandatangan', nilai: 'plh' }
+  },
+  nipPlhKua: {
+    label: 'NIP Plh. Kepala KUA', type: 'text', required: true, inputmode: 'numeric', maxlength: 18,
+    placeholder: '18 digit', tampilBila: { kolom: 'penandatangan', nilai: 'plh' }, periksaLangsung: [],
+    validate: function (v) { return /^\d{18}$/.test(v) ? null : 'NIP harus 18 digit angka.'; }
+  },
+  // Bagian VIII: Kepala Kantor Kemenag Kota (config.js) atau Plh-nya (nama & NIP diketik staf).
+  pejabatCuti: {
+    label: 'Ditandatangani oleh', type: 'select', required: true,
+    options: (window.KUA_CONFIG.pejabatCuti || []).map(function (p) { return { value: p.id, text: p.label }; }),
+    default: ((window.KUA_CONFIG.pejabatCuti || [])[0] || {}).id
+  },
+  namaPlhKankemenag: {
+    label: 'Nama Plh. Kepala Kantor', type: 'text', required: true, transform: 'titlecase',
+    placeholder: 'Nama lengkap dengan gelar', tampilBila: { kolom: 'pejabatCuti', nilai: 'plh' }
+  },
+  nipPlhKankemenag: {
+    label: 'NIP Plh. Kepala Kantor', type: 'text', required: true, inputmode: 'numeric', maxlength: 18,
+    placeholder: '18 digit', tampilBila: { kolom: 'pejabatCuti', nilai: 'plh' }, periksaLangsung: [],
+    validate: function (v) { return /^\d{18}$/.test(v) ? null : 'NIP harus 18 digit angka.'; }
   },
 
   // --- Penanda tangan (dipakai semua surat, lihat config.js) ---
@@ -317,10 +444,20 @@ var BARIS_IDENTITAS = [
   { label: 'Alamat', value: function (d) { return d.alamat; } }
 ];
 
-// Identitas penanda tangan di badan surat (ikut pilihan Kepala/Plh di form).
+// Nilai kosong -> spasi tak terputus sepanjang `n` (teks, bukan HTML), agar sorotan pratinjau jatuh di
+// tempat isian itu (mis. nama Plh yang belum diketik). Penanda pratinjau tetap mengapit spasinya.
+function isianTeks(v, n) {
+  var s = String(v == null ? '' : v);
+  if (s.replace(/[\u2063\u2064]/g, '')) return s;
+  var i = s.indexOf('\u2064'), ruang = new Array(n + 1).join('\u00a0');
+  return i === -1 ? ruang : s.slice(0, i) + ruang + s.slice(i);
+}
+
+// Identitas penanda tangan di badan surat (ikut pilihan Kepala/Plh di form). Template yang memakainya
+// diberi `nipPenandaTangan: true` agar kolom NIP Plh diminta.
 var BARIS_PENANDA_TANGAN = [
-  { label: 'Nama', value: function (d) { return KUAUtil.ttdAktif(d).nama; } },
-  { label: 'NIP', value: function (d) { return KUAUtil.nipSaja(KUAUtil.ttdAktif(d).nip); } },
+  { label: 'Nama', value: function (d) { return isianTeks(KUAUtil.ttdAktif(d).nama, 24); } },
+  { label: 'NIP', value: function (d) { return isianTeks(KUAUtil.nipSaja(KUAUtil.ttdAktif(d).nip), 18); } },
   { label: 'Jabatan', value: function (d) { return (KUAUtil.ttdAktif(d).jabatan || []).join(' '); } }
 ];
 
@@ -374,6 +511,96 @@ function barisCatinN10(d, pihak) {
 function barisPangkat(d) {
   var v = String(d.pangkatGolongan || '');
   return v.indexOf('pppk:') !== -1 ? ['Golongan', v.replace('pppk:', '')] : ['Pangkat/Golongan', v];
+}
+
+// Nilai tanpa penanda tak terlihat pratinjau (U+2063/U+2064, lihat surat.js rentangKolom),
+// untuk nilai pilihan yang dibandingkan, bukan ditampilkan apa adanya.
+function polos(v) { return String(v == null ? '' : v).replace(/[\u2063\u2064]/g, ''); }
+
+// NIP PNS (18 digit): digit 9-12 = tahun, 13-14 = bulan pengangkatan (TMT CPNS).
+// Mengembalikan pesan bila digit itu tidak mungkin milik NIP PNS, atau null bila wajar.
+// NI PPPK tertolak di sini: digit 13-14-nya bukan bulan (mis. "21" = frekuensi pengangkatan).
+function cekNipPns(nip) {
+  var s = String(nip || '').replace(/\D/g, '');
+  var th = s.substr(8, 4), bl = s.substr(12, 2);
+  if (+bl < 1 || +bl > 12) {
+    return 'Bukan NIP PNS. Pilih Jenis ASN PPPK.';   // pesan ringkas (permintaan pemilik)
+  }
+  if (+th < 1960 || +th > new Date().getFullYear() + 1) {
+    return 'Tahun pengangkatan di NIP tidak sah. Periksa NIP.';
+  }
+  return null;
+}
+// TMT dari NIP PNS -> {th, bl, tg} atau null bila bukan NIP PNS yang wajar.
+function tmtDariNip(nip) {
+  var s = String(nip || '').replace(/\D/g, '');
+  if (s.length !== 18 || cekNipPns(s)) return null;
+  return { th: +s.substr(8, 4), bl: +s.substr(12, 2), tg: 1 };
+}
+
+// Formulir cuti: masa kerja sampai tanggal surat, "04 Tahun 05 Bulan" (dua angka seperti contoh).
+// PNS dihitung dari NIP, PPPK dari kolom TMT. Kosong bila belum bisa dihitung, termasuk bila Jenis ASN
+// belum dipilih.
+function masaKerja(d) {
+  var awal = null, jenis = polos(d.jenisAsn);
+  if (jenis === 'PPPK') {
+    var t = String(d.tmtPppk || '').split('-');
+    if (t.length === 3) awal = { th: +t[0], bl: +t[1], tg: +t[2] };
+  } else if (jenis === 'PNS') {
+    awal = tmtDariNip(d.nipPegawai);
+  }
+  var a = String(d.tanggal || KUAUtil.todayISO()).split('-');
+  if (!awal || a.length !== 3) return '';
+  var bulan = (+a[0] * 12 + +a[1]) - (awal.th * 12 + awal.bl) - (+a[2] < awal.tg ? 1 : 0);
+  if (isNaN(bulan) || bulan < 0) return '';
+  function dua(n) { return (n < 10 ? '0' : '') + n; }
+  return dua(Math.floor(bulan / 12)) + ' Tahun ' + dua(bulan % 12) + ' Bulan';
+}
+
+// Formulir cuti: sisa cuti dari rekap (hanya di halaman form; surat.html tidak memuat rekap-cuti.js).
+// Tahun rekap dicocokkan dengan tahun tanggal mulai cuti (atau tanggal surat bila belum diisi).
+function rekapSisaCuti(d) {
+  if (!window.KUARekapCuti) return null;
+  // Skrip hanya memberi data bila nama & NIP cocok, jadi tanya setelah keduanya diisi.
+  if (!/^\d{18}$/.test(String(d.nipPegawai || '')) || !String(d.nama || '').trim()) return { status: 'nip' };
+  return KUARekapCuti.cari(d.nipPegawai, d.tglMulaiCuti || d.tanggal || KUAUtil.todayISO(), d.nama);
+}
+// Keterangan ringkas di atas kolom sisa cuti.
+function infoSisaCuti(d) {
+  var r = rekapSisaCuti(d) || { status: 'mati' };
+  switch (r.status) {
+    case 'ada': return { teks: 'Otomatis dari rekap cuti ' + r.tahun + '.', rincian: r.ditambah.length ? 'Sisa N dihitung sebelum cuti ini.' : '' };
+    case 'nip': return { teks: 'Otomatis dari rekap cuti setelah Nama dan NIP diisi.', redup: true };
+    case 'memuat': return { teks: 'Membaca rekap cuti...', redup: true };
+    case 'tahunBeda': return { teks: 'Rekap cuti ' + r.tahun + ' belum ada. Isi manual.' };
+    case 'tidakAda': return { teks: 'NIP tidak ada di rekap cuti. Isi manual.' };
+    case 'namaBeda': return { teks: 'Nama dan NIP tidak cocok dengan rekap cuti.', peringatan: true };
+    case 'gagal': return { teks: 'Rekap cuti tidak terbaca. Isi manual.' };
+    default: return { teks: 'Isi manual.', redup: true };
+  }
+}
+
+// Formulir cuti: lamanya cuti (hari kerja) dari kedua tanggal; 0 bila belum bisa dihitung.
+function lamaCuti(d) {
+  var h = KUAUtil.hariKerja(d.tglMulaiCuti, d.tglSelesaiCuti);
+  return h && !h.tanpaData.length ? h.hari : 0;
+}
+// Keterangan di form (kolom info "Lamanya Cuti"): {teks, rincian, peringatan}.
+// Ringkas (permintaan pemilik): "3 hari kerja" + "Tidak dihitung: Sabtu/Minggu, 14 Mei (libur), 15 Mei (cuti bersama)".
+function infoLamaCuti(d) {
+  var h = KUAUtil.hariKerja(d.tglMulaiCuti, d.tglSelesaiCuti);
+  if (!h) return { teks: 'Otomatis dari tanggal cuti.', redup: true };
+  if (h.tanpaData.length) return { peringatan: true, teks: 'Data libur ' + h.tanpaData.join(' dan ') + ' belum ada.' };
+  var lewat = h.akhirPekan ? ['Sabtu/Minggu'] : [];
+  h.dilewati.forEach(function (x) {
+    var p = x.iso.split('-');
+    lewat.push((+p[2]) + ' ' + KUAUtil.BULAN[+p[1] - 1] + ' (' + x.jenis + ')');
+  });
+  return {
+    teks: h.hari + ' hari kerja',
+    peringatan: !h.hari,
+    rincian: lewat.length ? 'Tidak dihitung: ' + lewat.join(', ') + '.' : ''
+  };
 }
 
 /* ---------------------------------------------------------------------------
@@ -454,6 +681,7 @@ window.KUA_TEMPLATES = [
 
     // --- Tata letak formulir (Kepdirjen Bimas Islam 473/2020), bukan bentuk surat PMA ---
     formLayout: true,                                   // kop tengah tanpa logo & tanpa garis
+    nipPenandaTangan: true,                             // NIP di bawah nama penanda tangan
     lampiranRef: ['Lampiran XI', 'Keputusan Dirjen Bimas Islam No. 473 Tahun 2020'],
     judulFormulir: 'Formulir Penolakan Kehendak Nikah Rujuk',
     modelKode: 'Model N 7',
@@ -564,6 +792,7 @@ window.KUA_TEMPLATES = [
     jenisNaskah: 'Surat Keterangan',
     judulSurat: 'Sudah Mengikuti Bimbingan Perkawinan',
     tanggalDiTtd: true,
+    nipPenandaTangan: true,   // baris NIP penanda tangan di badan surat
 
     formFields: [
       'nomor', 'tanggal', 'pihak',
@@ -606,6 +835,7 @@ window.KUA_TEMPLATES = [
     jenisNaskah: 'Surat Keterangan',
     judulSurat: 'Memeluk Agama Islam',
     tanggalDiTtd: true,
+    nipPenandaTangan: true,   // baris NIP penanda tangan di badan surat
 
     formFields: [
       'nomor', 'tanggal',
@@ -744,6 +974,7 @@ window.KUA_TEMPLATES = [
     jenisNaskah: 'Rekomendasi',
     judulSurat: function (d) { return 'Pengajuan Bantuan ' + (d.jenisBantuan || '') + ' Masjid'; },
     tanggalDiTtd: true,
+    nipPenandaTangan: true,   // baris NIP penanda tangan di badan surat
 
     formFields: [
       'nomor', 'tanggal',
@@ -838,6 +1069,112 @@ window.KUA_TEMPLATES = [
 
     penutup: 'Demikian surat tugas ini dibuat untuk dilaksanakan dengan penuh tanggung jawab ' +
       'dan dipergunakan sebagaimana mestinya.'
+  },
+
+  {
+    id: 'formulir-cuti',
+    nama: 'Formulir Permintaan dan Pemberian Cuti',
+    kategori: 'Kepegawaian',
+    deskripsi: 'Formulir cuti pegawai KUA (PNS atau PPPK) kepada Kepala Kantor Kementerian Agama Kota Subulussalam.',
+    placeholder: { nama: 'Nama lengkap, boleh dengan gelar', namaPlhKua: 'Nama lengkap dengan gelar' },
+
+    // Bentuk formulir BKN mengikuti contoh "Formulir Cuti.docx" (1-12-2026): tanpa kop, delapan
+    // bagian bertabel. Bukan naskah dinas PMA, jadi disusun sendiri lewat `susun` (lihat surat.js).
+    // Keputusan pemilik: A4, Arial 10 pt (contoh F4 9 pt); F4 otomatis bila isi tidak muat.
+    // Lamanya cuti = hari kerja dari kedua tanggal (tidak diketik), lihat lamaCuti().
+    kelas: 'cuti',
+    tepi: 'cuti',               // ruang tepi formulir cuti (@page cuti di surat.css)
+    kertasF4BilaTumpah: true,
+    // Tiga tanda tangan basah (pegawai, atasan, Kepala Kantor): kode TTE Srikandi tidak berlaku.
+    tanpaSrikandi: true,
+    // Saat formulir dipilih: jawaban rekap cuti (per NIP, web app Apps Script) mengisi ulang kolom otomatis.
+    saatDipilih: function (segarkan) { if (window.KUARekapCuti) KUARekapCuti.pasang(segarkan); },
+
+    formFields: [
+      'tanggal',
+      '#Data Pegawai', 'nama', 'jenisAsn', 'nipPegawai', 'tmtPppk', 'jabatanCuti',
+      '#Cuti yang Diambil', 'jenisCuti', 'alasanCuti', 'tglMulaiCuti', 'tglSelesaiCuti', 'lamaCutiInfo',
+      '#Catatan Cuti Tahunan (sisa hari)', 'sisaCutiInfo', 'sisaCutiN2', 'sisaCutiN1', 'sisaCutiN',
+      '#Selama Menjalankan Cuti', 'alamatCuti', 'telpCuti',
+      // Atasan langsung = Kepala KUA atau Plh (bagian VII).
+      '#Pertimbangan Atasan Langsung', 'penandatangan', 'namaPlhKua', 'nipPlhKua',
+      // Pejabat berwenang = Kepala Kantor Kemenag Kota atau Plh-nya (bagian VIII).
+      '#Keputusan Pejabat yang Berwenang', 'pejabatCuti', 'namaPlhKankemenag', 'nipPlhKankemenag'
+    ],
+
+    susun: function (d, h) {
+      var e = h.esc;
+      var JENIS = window.KUA_FIELDS.jenisCuti.options;
+      function tabel(lebar, isi) {
+        return '<table class="cuti"><colgroup>' +
+          lebar.map(function (w) { return '<col style="width:' + w + '%" />'; }).join('') +
+          '</colgroup>' + isi + '</table>';
+      }
+      function bagian(teks, kolom) { return '<tr><td colspan="' + kolom + '">' + e(teks) + '</td></tr>'; }
+      // √ menggantikan nilai pilihan di dalam penanda pratinjau, jadi sorotan kolom Jenis Cuti jatuh di centangnya.
+      function centang(jenis) { return polos(d.jenisCuti) === jenis ? String(d.jenisCuti).replace(jenis, '√') : ''; }
+      // Isian kosong diganti spasi tak terputus (tak tampak saat dicetak) sepanjang `n`, agar sorotan
+      // pratinjau jatuh di tempat isian itu, bukan di kata sebelumnya. Penanda pratinjau (U+2063/U+2064)
+      // tetap mengapit spasinya (lihat surat.js rangeDari).
+      function isian(v, n, ubah) {
+        if (polos(v)) return (ubah || e)(v);
+        var s = String(v == null ? '' : v), i = s.indexOf('\u2064'), ruang = new Array(n + 1).join('\u00a0');
+        return i === -1 ? ruang : s.slice(0, i) + ruang + s.slice(i);
+      }
+      // Sisa cuti: "6 Hari"; "-" (belum berhak, mis. PPPK baru di rekap) ditulis apa adanya.
+      function sisa(v) { return polos(v) === '-' ? e(v) : polos(v) ? e(v) + ' Hari' : isian(v, 4); }
+      function ttd(jabatan, nama, nip) {
+        return '<div class="cuti-ttd">' + jabatan.map(e).join('<br />') + '<div class="space"></div>' +
+          isian(nama, 24) + '<br />NIP. ' + isian(KUAUtil.nipSaja(nip), 18) + '</div>';
+      }
+      var n = lamaCuti(d);   // hari kerja dari kedua tanggal
+      var lama = n > 0 ? n + ' (' + KUAUtil.terbilang(n) + ')' : '';
+      // Nama pejabat DENGAN gelar & tempat "Subulussalam" mengikuti contoh (keputusan pemilik 1-12-2026).
+      var atasan = h.ttd;
+      var daftarPejabat = window.KUA_CONFIG.pejabatCuti || [];
+      var pejabat = daftarPejabat.filter(function (p) { return p.id === polos(d.pejabatCuti); })[0] || daftarPejabat[0] || {};
+      var plh = pejabat.id === 'plh';   // Plh. Kepala Kantor: nama & NIP diketik staf
+      var jenisBaris = '';
+      for (var i = 0; i < JENIS.length; i += 2) {
+        jenisBaris += '<tr><td>' + (i + 1) + '. ' + e(JENIS[i]) + '</td><td class="tengah">' + centang(JENIS[i]) + '</td>' +
+          '<td>' + (i + 2) + '. ' + e(JENIS[i + 1]) + '</td><td class="tengah">' + centang(JENIS[i + 1]) + '</td></tr>';
+      }
+      var PUTUSAN = '<tr><td>DISETUJUI</td><td>PERUBAHAN ****</td><td>DITANGGUHKAN ****</td><td>TDK DISETUJUI ****</td></tr>' +
+        '<tr class="ruang-putusan"><td></td><td></td><td></td><td></td></tr>';
+
+      return '<div class="cuti-tujuan">Subulussalam, ' + e(KUAUtil.tglIndo(d.tanggal)) + '<br />Kepada<br />' +
+          'Yth. Kepala Kantor Kementerian Agama Kota Subulussalam<br />di<br />Subulussalam</div>' +
+        '<div class="cuti-judul">FORMULIR PERMINTAAN DAN PEMBERIAN CUTI</div>' +
+        tabel([13, 47, 14, 26], bagian('I. DATA PEGAWAI', 4) +
+          '<tr><td>Nama</td><td>' + isian(d.nama, 24) + '</td><td>NIP</td><td>' + isian(d.nipPegawai, 18) + '</td></tr>' +
+          '<tr><td>Jabatan</td><td>' + isian(d.jabatanCuti, 24) + '</td><td>Masa Kerja</td><td>' + e(masaKerja(d)) + '</td></tr>' +
+          '<tr><td>Unit Kerja</td><td colspan="3">Kantor Urusan Agama Kecamatan Longkib</td></tr>') +
+        tabel([36, 12, 40, 12], bagian('II. JENIS CUTI YANG DIAMBIL', 4) + jenisBaris) +
+        tabel([100], bagian('III. ALASAN CUTI', 1) + '<tr><td>' + isian(d.alasanCuti, 24, h.nl2br) + '</td></tr>') +
+        tabel([23, 15, 16, 20, 6, 20], bagian('IV. LAMANYA CUTI', 6) +
+          '<tr><td>Selama ' + lama + '</td><td>Hari</td><td>Mulai tanggal</td>' +
+          '<td>' + isian(KUAUtil.tglIndo(d.tglMulaiCuti), 10) + '</td><td class="tengah">s/d</td>' +
+          '<td>' + isian(KUAUtil.tglIndo(d.tglSelesaiCuti), 10) + '</td></tr>') +
+        tabel([9, 10, 17, 50, 14], bagian('V. CATATAN CUTI ***', 5) +
+          '<tr><td colspan="3">1. CUTI TAHUNAN</td><td>2. CUTI BESAR</td><td></td></tr>' +
+          '<tr><td>Tahun</td><td>Sisa</td><td>Keterangan</td><td>3. CUTI SAKIT</td><td></td></tr>' +
+          '<tr><td>N-2</td><td>' + sisa(d.sisaCutiN2) + '</td><td></td><td>4. CUTI MELAHIRKAN</td><td></td></tr>' +
+          '<tr><td>N-1</td><td>' + sisa(d.sisaCutiN1) + '</td><td></td><td>5. CUTI KARENA ALASAN PENTING</td><td></td></tr>' +
+          '<tr><td>N</td><td>' + sisa(d.sisaCutiN) + '</td><td></td><td>6. CUTI DI LUAR TANGGUNGAN NEGARA</td><td></td></tr>') +
+        tabel([30, 22, 48], bagian('VI. ALAMAT SELAMA MENJALANKAN CUTI', 3) +
+          '<tr><td></td><td>Telp</td><td></td></tr>' +
+          '<tr><td>' + isian(d.alamatCuti, 20, h.nl2br) + '</td><td>' + isian(d.telpCuti, 12) + '</td>' +
+          '<td class="tengah">' + ttd(['Hormat saya,'], d.nama, d.nipPegawai) + '</td></tr>') +
+        tabel([25, 25, 25, 25], bagian('VII. PERTIMBANGAN ATASAN LANGSUNG **', 4) + PUTUSAN +
+          '<tr><td class="tanpa-garis" colspan="2"></td><td colspan="2" class="tengah">' +
+            // Plh (manual): nama & NIP ketikan staf sudah diisikan KUAUtil.ttdAktif.
+            ttd(atasan.jabatan || [], atasan.manual ? atasan.nama : (atasan.namaGelar || atasan.nama), atasan.nip) +
+            '</td></tr>') +
+        tabel([25, 25, 25, 25], bagian('VIII. KEPUTUSAN PEJABAT YANG BERWENANG MEMBERIKAN CUTI ***', 4) + PUTUSAN +
+          '<tr><td class="tanpa-garis" colspan="2"></td><td colspan="2" class="tengah">' +
+            ttd(pejabat.jabatan || [], plh ? d.namaPlhKankemenag : pejabat.nama,
+              plh ? d.nipPlhKankemenag : pejabat.nip) + '</td></tr>');
+    }
   }
 ];
 
@@ -849,5 +1186,10 @@ window.KUA_TEMPLATES = [
 window.KUA_TEMPLATES.forEach(function (t) {
   if (t.ttd) return;
   var ff = t.formFields || (t.formFields = []);
-  if (ff.indexOf('penandatangan') === -1) ff.push('#Penanda Tangan', 'penandatangan');
+  // Nama Plh muncul hanya saat "Plh." dipilih (tampilBila). NIP Plh hanya diminta di surat yang mencetak
+  // NIP penanda tangan (`nipPenandaTangan`); PMA: blok tanda tangan tanpa NIP (keputusan pemilik).
+  if (ff.indexOf('penandatangan') === -1) {
+    ff.push('#Penanda Tangan', 'penandatangan', 'namaPlhKua');
+    if (t.nipPenandaTangan) ff.push('nipPlhKua');
+  }
 });

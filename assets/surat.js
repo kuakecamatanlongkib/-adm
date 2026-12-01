@@ -10,6 +10,7 @@
  *                             tempat-tanggal di atas jabatan penanda tangan.
  *  3. Formulir (formLayout)  : mis. Model N7 — mengikuti bentuk formulirnya sendiri
  *                             (Kepdirjen Bimas Islam 473/2020), tidak diubah.
+ *  4. Susunan khusus (susun) : template menyusun seluruh isi lembar sendiri (formulir cuti BKN).
  *
  * surat.html dipakai dengan dua cara:
  *  - MANDIRI  : surat.html?__t=...&nama=...  (HP/tablet, atau tautan langsung).
@@ -42,7 +43,8 @@
   // tinggi area isi halaman 1 = tinggi kertas - nilai ini:
   //   surat biasa : 12 + 25 = 37 mm  -> A4 260 mm, F4 293 mm
   //   formulir    : 18 + 18 = 36 mm  -> A4 261 mm
-  var TEPI_ATAS_BAWAH = { biasa: 37, formulir: 36 };
+  //   cuti        : 15 + 15 = 30 mm  -> A4 267 mm, F4 300 mm (formulir cuti, @page cuti)
+  var TEPI_ATAS_BAWAH = { biasa: 37, formulir: 36, cuti: 30 };
 
   // Format Srikandi (kotak centang di bawah pemilih jenis surat, data.__srikandi = '1'): empat bagian
   // surat diganti kode yang diisi Srikandi saat naskah ditandatangani secara elektronik.
@@ -50,6 +52,16 @@
     nomor: '${nomor_naskah}', tanggal: '${tanggal_naskah}',
     ttd: '${ttd_pengirim}', nama: '${nama_pengirim}'
   };
+
+  // Nilai -> HTML. Bila kosong (mis. nama Plh belum diketik): spasi tak terputus sepanjang `n`, tak tampak
+  // saat dicetak, agar sorotan pratinjau jatuh di tempat isian itu (rangeDari). Penanda pratinjau
+  // (U+2063/U+2064) tetap mengapit spasinya.
+  function isianKosong(v, n) {
+    var s = String(v == null ? '' : v);
+    if (s.replace(/[\u2063\u2064]/g, '')) return esc(s);
+    var i = s.indexOf('\u2064'), ruang = new Array(n + 1).join('\u00a0');
+    return i === -1 ? ruang : s.slice(0, i) + ruang + s.slice(i);
+  }
 
   function metaRow(label, value) {
     return '<tr><td class="label">' + esc(label) + '</td><td class="sep">:</td><td>' + esc(value) + '</td></tr>';
@@ -90,6 +102,33 @@
     var nomorTeks = srikandi ? KODE_SRIKANDI.nomor : (data.nomor || '');
 
     function val(v) { return typeof v === 'function' ? v(data) : v; }
+
+    // Hasil akhir build(). Judul tab = nama file PDF bawaan.
+    function kemas(html) {
+      var subjek = data.nama || data.namaWali || data.namaMasjid || data.namaSuami || '';
+      return {
+        html: html,
+        cls: 'page' +
+          (tpl.kelas ? ' ' + tpl.kelas : '') +   // gaya khusus satu template (mis. 'n10', 'cuti')
+          (formulir ? ' formulir' : '') +
+          (srikandi ? ' srikandi' : '') +        // Format Srikandi (ruang tanda tangan, lihat surat.css)
+          (tpl.compact ? ' compact' : '') +      // spasi diringkas agar muat 1 halaman
+          (tpl.hurufKecil ? ' kecil' : ''),      // huruf 11 pt (khusus formulir panjang)
+        formulir: formulir,
+        tepi: tpl.tepi || (formulir ? 'formulir' : 'biasa'),   // kunci TEPI_ATAS_BAWAH
+        kertasF4BilaTumpah: !!tpl.kertasF4BilaTumpah,
+        title: tpl.nama + (subjek ? ' - ' + subjek : '')
+      };
+    }
+
+    // Template berbentuk khusus (formulir cuti): seluruh isi lembar disusun template sendiri.
+    // h: esc, nl2br, tglTeks ("Longkib, 1 Desember 2026"), ttd (Kepala/Plh pilihan form).
+    if (typeof tpl.susun === 'function') {
+      return kemas(tpl.susun(data, {
+        esc: esc, nl2br: nl2br, ttd: KUAUtil.ttdAktif(data),
+        tglTeks: (kop.kota ? kop.kota + ', ' : '') + KUAUtil.tglIndo(data.tanggal)
+      }));
+    }
 
     var headerHTML;
     if (formulir) {
@@ -279,11 +318,11 @@
     // Format Srikandi: nama diganti ${nama_pengirim} (diisi dari akun penanda tangan).
     function namaHTML(t) {
       var nip = KUAUtil.nipSaja(t.nip);
-      var nama = srikandi ? KODE_SRIKANDI.nama : t.nama;
+      var nama = srikandi ? KODE_SRIKANDI.nama : isianKosong(t.nama, 24);   // Plh: nama diketik staf
       if (formulir) {
-        return '<span class="nama nama-pejabat nama-lama">' + esc(nama) + '</span>' + (nip ? '<br />NIP. ' + esc(nip) : '');
+        return '<span class="nama nama-pejabat nama-lama">' + nama + '</span>' + (nip ? '<br />NIP. ' + esc(nip) : '');
       }
-      return '<span class="nama nama-pejabat">' + esc(nama) + '</span>' + (t.nipDiTtd && nip ? '<br />NIP: ' + esc(nip) : '');
+      return '<span class="nama nama-pejabat">' + nama + '</span>' + (t.nipDiTtd && nip ? '<br />NIP: ' + esc(nip) : '');
     }
     // Ruang tanda tangan pejabat. Format Srikandi: berisi ${ttd_pengirim} (diganti gambar TTE).
     function ruangTtd() {
@@ -312,22 +351,8 @@
     // Catatan tanda tangan elektronik (BSrE) TIDAK ditulis di sini: Srikandi menambahkannya
     // sendiri saat naskah ditandatangani (keputusan pemilik 26-11-2026).
 
-    // Judul tab -> nama file PDF default rapi
-    var subjek = data.nama || data.namaWali || data.namaMasjid || data.namaSuami || '';
-
-    return {
-      html: headerHTML + metaHTML + judulHTML + tujuanHTML + salamHTML + konsHTML +
-        pembukaHTML + dataHTML + checklistHTML + isiHTML + penutupHTML + ttdHTML,
-      cls: 'page' +
-        (tpl.kelas ? ' ' + tpl.kelas : '') +   // gaya khusus satu template (mis. 'n10')
-        (formulir ? ' formulir' : '') +
-        (srikandi ? ' srikandi' : '') +        // Format Srikandi (ruang tanda tangan, lihat surat.css)
-        (tpl.compact ? ' compact' : '') +      // spasi diringkas agar muat 1 halaman
-        (tpl.hurufKecil ? ' kecil' : ''),      // huruf 11 pt (khusus formulir panjang)
-      formulir: formulir,
-      kertasF4BilaTumpah: !!tpl.kertasF4BilaTumpah,
-      title: tpl.nama + (subjek ? ' - ' + subjek : '')
-    };
+    return kemas(headerHTML + metaHTML + judulHTML + tujuanHTML + salamHTML + konsHTML +
+      pembukaHTML + dataHTML + checklistHTML + isiHTML + penutupHTML + ttdHTML);
   }
 
   // ------------------------------------------------------------------------
@@ -356,26 +381,27 @@
   }
   // Posisi akhir area isi halaman 1 (px dari atas lembar). Diukur dari tata letak
   // layar, yang lebarnya sama dengan hasil cetak (skala layar tidak memengaruhi offset*).
-  function batasHal1(formulir) {
+  // jenisTepi = kunci TEPI_ATAS_BAWAH ('biasa' | 'formulir' | 'cuti'), dari build().tepi.
+  function batasHal1(jenisTepi) {
     var padTop = parseFloat(window.getComputedStyle(pageEl).paddingTop) || 0;
-    var tepi = formulir ? TEPI_ATAS_BAWAH.formulir : TEPI_ATAS_BAWAH.biasa;
+    var tepi = TEPI_ATAS_BAWAH[jenisTepi] || TEPI_ATAS_BAWAH.biasa;
     return padTop + (KERTAS[kertas].tinggi - tepi) * MM;
   }
-  function lewatHal1(formulir) {
+  function lewatHal1(jenisTepi) {
     var bawah = 0;
     for (var el = pageEl.firstElementChild; el; el = el.nextElementSibling) {
       bawah = Math.max(bawah, el.offsetTop + el.offsetHeight);
     }
-    return bawah > batasHal1(formulir) + 1;
+    return bawah > batasHal1(jenisTepi) + 1;
   }
 
   // Bila isi surat melewati halaman 1, beri garis putus-putus di titik akhir
   // halaman 1. Mengembalikan true bila surat lebih dari 1 halaman.
-  function tandaiBatasHalaman(formulir) {
-    if (!lewatHal1(formulir)) return false;
+  function tandaiBatasHalaman(jenisTepi) {
+    if (!lewatHal1(jenisTepi)) return false;
     var garis = document.createElement('div');
     garis.className = 'batas-halaman';
-    garis.style.top = batasHal1(formulir) + 'px';
+    garis.style.top = batasHal1(jenisTepi) + 'px';
     garis.innerHTML = '<span>Batas halaman 1. Bagian di bawah garis ini tercetak di halaman 2</span>';
     pageEl.appendChild(garis);
     return true;
@@ -459,6 +485,16 @@
         if (awal >= 0) out.push({ awal: awal, akhir: awal });
         if (out.length) return out;
       }
+      // Tanggal: cari teks tanggalnya ("31 Agustus 2026") bila muncul tepat sekali di surat. Cara
+      // pembanding di bawah bisa jatuh di nilai lain yang ikut berubah lebih dulu (lamanya cuti di depan
+      // tanggal cuti), jadi cara ini didahulukan.
+      if (def.type === 'date' && data[key]) {
+        var tgl = KUAUtil.tglIndo(data[key]), semua = teksDari(hasil.html), temu = [];
+        for (var p = semua.indexOf(tgl); tgl && p !== -1; p = semua.indexOf(tgl, p + 1)) {
+          if (!/\d/.test(semua.charAt(p - 1))) temu.push(p);   // "1 Desember" bukan bagian "11 Desember"
+        }
+        if (temu.length === 1) return [{ awal: temu[0], akhir: temu[0] + tgl.length }];
+      }
       var lain = nilaiPembanding(def, data[key]);
       if (lain == null) return [];
       var dl = salin(data); dl[key] = lain;
@@ -503,6 +539,16 @@
   }
 
   function rangeDari(r, kosong) {
+    // Tempat isian kosong yang disiapkan template (teks berisi spasi tak terputus saja, mis. nama
+    // penanda tangan formulir cuti): sorot tempat itu sendiri, bukan kata sebelumnya.
+    if (kosong) {
+      var slot = titik(r.awal, true);
+      if (slot && /^\u00a0+$/.test(slot.node.nodeValue)) {
+        var rs = document.createRange();
+        rs.selectNodeContents(slot.node);
+        return rs;
+      }
+    }
     var a = titik(r.awal, !kosong);   // kolom kosong: tetap di baris sebelumnya, bukan baris berikut
     if (!a) return null;
     var rg = document.createRange();
@@ -592,7 +638,10 @@
       try { var rg = rangeDari(r, kosong); if (rg) ranges.push(rg); } catch (e) { /* lewati */ }
     });
     if (!ranges.length) return;
-    var isi = ranges.filter(function (rg) { return !rg.collapsed && rg.toString().trim(); });
+    var isi = ranges.filter(function (rg) {
+      var t = rg.toString();
+      return !rg.collapsed && (t.trim() || /\u00a0/.test(t));   // spasi tak terputus = tempat isian kosong
+    });
     if (dukungSorot && isi.length) CSS.highlights.set('kua-fokus', new Highlight(isi[0]));   // sorot kemunculan pertama
     if (!terlihat(ranges[0])) gulirKeRange(ranges[0]);
   }
@@ -610,9 +659,9 @@
     // Selalu dicoba di A4 dulu. Bila isinya tidak muat 1 halaman A4, kertas diganti ke
     // F4 (huruf tetap). Bila data dipendekkan lagi, otomatis kembali ke A4.
     pasangKertas('A4');
-    if (hasil.kertasF4BilaTumpah && lewatHal1(hasil.formulir)) pasangKertas('F4');
+    if (hasil.kertasF4BilaTumpah && lewatHal1(hasil.tepi)) pasangKertas('F4');
     document.title = hasil.title;
-    var lebih = tandaiBatasHalaman(hasil.formulir);
+    var lebih = tandaiBatasHalaman(hasil.tepi);
     fit();
     if (embed) {
       window.parent.postMessage({ kua: 'info', title: hasil.title, lebih: lebih, kertas: kertas }, '*');

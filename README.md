@@ -20,9 +20,29 @@ Berjalan **sepenuhnya di browser** (tanpa server). Bisa dipakai dari komputer ma
 > diganti kode `${nomor_naskah}`, `${tanggal_naskah}`, `${ttd_pengirim}`, `${nama_pengirim}`.
 > Tombol utama berubah menjadi **Unduh PDF**: file PDF langsung terunduh (tanpa dialog cetak),
 > lalu unggah file itu ke Srikandi. Catatan tanda tangan elektronik (BSrE) ditambahkan Srikandi sendiri.
+> **Formulir Cuti** tidak memakai Format Srikandi (ditandatangani basah oleh pegawai, atasan, dan
+> Kepala Kantor), jadi pilihannya tidak muncul untuk formulir itu.
+
+> **Formulir Cuti:** masa kerja dihitung otomatis sampai tanggal surat. PNS dari NIP (digit 9 sampai 14 =
+> tahun dan bulan pengangkatan); PPPK dari kolom **TMT PPPK** yang muncul saat Jenis ASN = PPPK
+> (nomor PPPK tidak memuat bulan pengangkatan). **Lamanya cuti** juga otomatis dari tanggal mulai dan
+> selesai: hari kerja Senin sampai Jumat, tanpa tanggal merah dan cuti bersama. **Sisa cuti** diambil
+> otomatis dari rekap cuti Kankemenag (tab KUA) lewat Google Apps Script yang menjawab per NIP
+> (`apps-script/`, dipasang di akun KUA). Alamat sheet rekap tidak disimpan di aplikasi. Bila tahun atau
+> NIP belum ada di rekap, sisa cuti diisi manual.
+> Nama & NIP Kepala Kantor Kemenag Kota ada di `config.js` (`pejabatCuti`).
+
+> **Plh. Kepala KUA:** di semua surat, nama Plh (dan NIP, bila suratnya mencantumkan NIP) diketik di form
+> setiap kali "Plh." dipilih.
+
+> **Tanggal merah & cuti bersama** ada di `assets/libur.js` (saat ini 2026 dan 2027). Setiap Senin
+> September sampai Desember, GitHub Actions membaca SKB 3 Menteri tahun berikutnya di Setneg dan membuka
+> Pull Request untuk diperiksa lalu digabung. Sebelum datanya ada, Formulir Cuti untuk tanggal di tahun
+> itu ditolak dengan pesan.
 
 > **Kertas F4:** surat dicetak di kertas A4. Khusus **Surat Ikrar Taukil Wali**,
-> **Rekomendasi Nikah (Model N10)**, dan **Permohonan Dispensasi Nikah**, bila isinya terlalu panjang untuk 1 halaman A4, kertas
+> **Rekomendasi Nikah (Model N10)**, **Permohonan Dispensasi Nikah**, **Surat Tugas Penyuluh**, dan
+> **Formulir Cuti**, bila isinya terlalu panjang untuk 1 halaman A4, kertas
 > otomatis diganti ke **F4 / Folio (215 × 330 mm)**. Ukuran huruf tidak diubah. Aplikasi akan
 > memberi tahu (tanda biru "Kertas F4") dan mengingatkan sebelum mencetak. Siapkan kertas F4 di printer.
 
@@ -41,6 +61,8 @@ kua-longkib/
    ├─ surat.css        # gaya halaman surat (A4 + aturan cetak)
    ├─ util.js          # helper bersama (format tanggal, dll.)
    ├─ config.js        # identitas kantor: KOP + tanda tangan
+   ├─ libur.js         # tanggal merah & cuti bersama per tahun (tambah setiap tahun)
+   ├─ rekap-cuti.js    # sisa cuti per NIP dari web app Apps Script
    ├─ templates.js     # KATALOG SURAT  ← edit di sini untuk menambah surat
    ├─ datepicker.js    # komponen kalender custom (tampil dd/mm/yyyy, nilai ISO)
    ├─ app.js           # logika form

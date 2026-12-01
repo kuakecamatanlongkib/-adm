@@ -150,6 +150,13 @@
   function fieldHTML(key, tpl) {
     var def = FIELDS[key];
     if (!def) return '';
+    // Kolom info: bukan isian, hanya keterangan hasil hitungan (mis. lamanya cuti), lihat perbaruiInfo().
+    if (def.type === 'info') {
+      return '<div class="field field-info" data-field="' + key + '">' +
+        (def.label ? '<div class="flabel">' + def.label + '</div>' : '') +
+        '<div class="info-isi" id="f_' + key + '" role="status" aria-live="polite"></div>' +
+        '</div>';
+    }
     // Hampir semua kolom wajib, jadi yang ditandai justru kolom yang TIDAK wajib.
     var opsional = def.required ? '' : ' <span class="opsional">(opsional)</span>';
     var attrs = 'id="f_' + key + '" data-key="' + key + '"';
@@ -212,6 +219,8 @@
       '<div class="field" data-field="' + key + '">' +
         '<label class="flabel" for="f_' + key + '">' + def.label + opsional + '</label>' +
         control +
+        // `petunjuk(d)`: catatan kuning yang tidak memblokir cetak (mis. ejaan nama sedikit beda dengan rekap)
+        (typeof def.petunjuk === 'function' ? '<div class="petunjuk-kolom" id="p_' + key + '" role="status" hidden></div>' : '') +
         '<div class="error-msg"></div>' +
       '</div>';
   }
@@ -240,7 +249,13 @@
       var def = FIELDS[key];
       var nextKey = keys[i + 1];
       var nextDef = (nextKey && nextKey.charAt(0) !== '#') ? FIELDS[nextKey] : null;
-      if (def && def.half && nextDef && nextDef.half) {
+      var key3 = keys[i + 2];
+      var def3 = (key3 && key3.charAt(0) !== '#') ? FIELDS[key3] : null;
+      if (def && def.third && nextDef && nextDef.third && def3 && def3.third) {
+        // Tiga kolom pendek sebaris (mis. sisa cuti N-2 / N-1 / N)
+        html += '<div class="row-3">' + fieldHTML(key, tpl) + fieldHTML(nextKey, tpl) + fieldHTML(key3, tpl) + '</div>';
+        i += 3;
+      } else if (def && def.half && nextDef && nextDef.half) {
         html += '<div class="row-2">' + fieldHTML(key, tpl) + fieldHTML(nextKey, tpl) + '</div>';
         i += 2;
       } else {
@@ -249,6 +264,9 @@
       }
     }
     fieldsEl.innerHTML = html;
+    // Surat yang tidak bisa memakai Format Srikandi (mis. formulir cuti, tiga tanda tangan basah):
+    // pilihannya disembunyikan.
+    form.classList.toggle('tanpa-srikandi', !!tpl.tanpaSrikandi);
     // Form baru dari awal (ganti jenis surat / Kosongkan): centang Format Srikandi ikut dilepas.
     optSrikandi.checked = false;
     terapkanSrikandi();
@@ -265,11 +283,11 @@
       if (key.charAt(0) === '#') return;
       var def = FIELDS[key];
       var el = document.getElementById('f_' + key);
-      if (!el || !def) return;
+      if (!el || !def || def.type === 'info') return;
       if (def.default === 'today') el.value = KUAUtil.todayISO();
       else if (def.default != null) el.value = def.default;   // mis. penanda tangan -> 'kepala'
       if (def.type === 'date') {
-        KUADatePicker.create(el.closest('.dp'));
+        KUADatePicker.create(el.closest('.dp'), { maks: def.maks });   // maks: 'today' -> tidak bisa memilih masa depan
         return;
       }
       if (def.inputmode === 'numeric') {
@@ -296,11 +314,133 @@
       }
     });
 
+    terapkanTampilBila();
+    terapkanOtomatis();
+    perbaruiInfo();
     schedulePreview();   // surat baru langsung tampil (kop, tanggal, tanda tangan)
+    // Template yang perlu data dari luar (formulir cuti: rekap cuti di Google Sheet) mulai memuatnya;
+    // setelah siap, kolom otomatis & keterangan dihitung ulang.
+    if (typeof tpl.saatDipilih === 'function') {
+      tpl.saatDipilih(function () {
+        if (currentTemplate() === tpl) segarkan();   // staf belum pindah ke surat lain
+      });
+    }
+  }
+
+  // Hitung ulang semua yang bergantung pada data luar / kolom lain (setelah rekap cuti terbaca, dsb.).
+  function segarkan() {
+    terapkanTampilBila(); terapkanOtomatis(); periksaUlang(); perbaruiInfo(); schedulePreview();
+  }
+  // Kolom ber-`periksaUlang` yang sudah diisi diperiksa lagi saat data luar tiba (mis. nama vs NIP di rekap).
+  function periksaUlang() {
+    var tpl = currentTemplate();
+    if (!tpl) return;
+    var data = null;
+    (tpl.formFields || []).forEach(function (key) {
+      var def = FIELDS[key];
+      if (!def || !def.periksaUlang || !def.validate || tersembunyi(key)) return;
+      var v = readField(def, key);
+      if (v) showError(key, def.validate(v, data || (data = collectData(tpl))));
+    });
+  }
+
+  // Kolom otomatis (`otomatis(d)` -> {nilai} atau null): bila ada nilai, kolom diisi dan dikunci
+  // (readonly); bila null, kolom dibuka untuk diisi manual, dan nilai yang tadinya diisi otomatis dihapus.
+  function terapkanOtomatis() {
+    var tpl = currentTemplate();
+    if (!tpl) return;
+    var data = null;
+    (tpl.formFields || []).forEach(function (key) {
+      var def = FIELDS[key];
+      var el = def && typeof def.otomatis === 'function' && document.getElementById('f_' + key);
+      if (!el) return;
+      var r = def.otomatis(data || (data = collectData(tpl)));
+      var wrap = el.closest('.field');
+      if (r) {
+        el.value = r.nilai == null ? '' : String(r.nilai);
+        el.readOnly = true;
+        el.setAttribute('data-otomatis', '1');
+        if (wrap) wrap.classList.remove('invalid');
+      } else if (el.getAttribute('data-otomatis')) {
+        el.value = '';
+        el.readOnly = false;
+        el.removeAttribute('data-otomatis');
+      }
+      if (wrap) wrap.classList.toggle('otomatis', !!r);
+    });
+  }
+
+  // Kolom info (`type: 'info'`, `isi(d)` -> {teks, rincian, peringatan, redup}): dihitung ulang dari
+  // seluruh isian setiap kali form berubah.
+  function perbaruiInfo() {
+    var tpl = currentTemplate();
+    if (!tpl) return;
+    var data = null;
+    (tpl.formFields || []).forEach(function (key) {
+      var def = FIELDS[key];
+      var p = def && typeof def.petunjuk === 'function' && document.getElementById('p_' + key);
+      if (p) {
+        var t = tersembunyi(key) ? '' : (def.petunjuk(data || (data = collectData(tpl))) || '');
+        if (p.textContent !== t) p.textContent = t;
+        p.hidden = !t;
+      }
+      var el = def && def.type === 'info' && document.getElementById('f_' + key);
+      if (!el || typeof def.isi !== 'function') return;
+      var h = def.isi(data || (data = collectData(tpl))) || {};
+      el.className = 'info-isi' + (h.peringatan ? ' peringatan' : '') + (h.redup ? ' redup' : '');
+      el.innerHTML = '<div class="info-teks">' + KUAUtil.esc(h.teks || '') + '</div>' +
+        (h.rincian ? '<div class="info-rincian">' + KUAUtil.esc(h.rincian) + '</div>' : '');
+    });
+  }
+
+  // Kolom bersyarat: `tampilBila: {kolom, nilai}` -> kolom hanya tampil bila kolom lain bernilai itu
+  // (mis. TMT PPPK hanya bila Jenis ASN = PPPK). Kolom tersembunyi tidak dibaca dan tidak divalidasi.
+  function tersembunyi(key) {
+    var wrap = fieldsEl.querySelector('[data-field="' + key + '"]');
+    return !!(wrap && wrap.hidden);
+  }
+  function terapkanTampilBila() {
+    var tpl = currentTemplate();
+    if (!tpl) return;
+    (tpl.formFields || []).forEach(function (key) {
+      var def = FIELDS[key];
+      // `aktifBila: {kolom, placeholder}` -> kolom terkunci sampai kolom lain diisi (NIP menunggu Jenis
+      // ASN). Hanya bila kolom sumber ada di surat ini.
+      var kunci = def && def.aktifBila && document.getElementById('f_' + def.aktifBila.kolom);
+      var elKunci = kunci && document.getElementById('f_' + key);
+      if (elKunci) {
+        if (!elKunci.hasAttribute('data-placeholder')) elKunci.setAttribute('data-placeholder', elKunci.placeholder || '');
+        elKunci.disabled = !kunci.value;
+        elKunci.placeholder = kunci.value ? elKunci.getAttribute('data-placeholder') : (def.aktifBila.placeholder || '');
+        if (!kunci.value) elKunci.value = '';
+      }
+      if (!def || !def.tampilBila) return;
+      var wrap = fieldsEl.querySelector('[data-field="' + key + '"]');
+      if (!wrap) return;
+      // tampilBila: {kolom, nilai} atau fungsi(d) -> true/false (mis. TMT PPPK: hanya bila angkatannya
+      // belum tercatat di config.js).
+      var tampil;
+      if (typeof def.tampilBila === 'function') {
+        tampil = !!def.tampilBila(collectData(tpl));
+      } else {
+        var sumber = document.getElementById('f_' + def.tampilBila.kolom);
+        tampil = !!sumber && sumber.value === def.tampilBila.nilai;
+      }
+      if (wrap.hidden === !tampil) return;
+      wrap.hidden = !tampil;
+      if (tampil) {   // muncul dengan memudar singkat, seperti isian baru saat ganti surat
+        wrap.classList.remove('muncul');
+        void wrap.offsetWidth;
+        wrap.classList.add('muncul');
+      } else {
+        wrap.classList.remove('invalid');
+      }
+    });
   }
 
   // Baca nilai akhir sebuah field (menangani select, opsi "lainnya", dan daftar dinamis)
   function readField(def, key) {
+    if (def.type === 'info') return '';   // keterangan, bukan isian
     var el = document.getElementById('f_' + key);
     if (def.type === 'list') {
       var items = [];
@@ -339,7 +479,7 @@
     var data = { __t: tpl.id };
     (tpl.formFields || []).forEach(function (key) {
       if (key.charAt(0) === '#') return;
-      data[key] = readField(FIELDS[key], key);
+      data[key] = tersembunyi(key) ? '' : readField(FIELDS[key], key);
     });
     if (modeSrikandi()) data.__srikandi = '1';
     return data;
@@ -355,8 +495,9 @@
       var val = data[key];
       var msg = null;
       if (data.__srikandi && DIISI_SRIKANDI[key]) { showError(key, null); return; }   // diisi Srikandi
+      if (tersembunyi(key)) { showError(key, null); return; }                        // kolom bersyarat
       if (def.required && !val) msg = def.label + ' wajib diisi.';
-      else if (def.validate && val) msg = def.validate(val);
+      else if (def.validate && val) msg = def.validate(val, data);   // data: bila aturan bergantung kolom lain
       showError(key, msg);
       if (msg) { ok = false; if (!firstBad) firstBad = key; }
     });
@@ -499,7 +640,32 @@
   function onEdit(e) {
     var wrap = e.target.closest && e.target.closest('.field.invalid');
     if (wrap) wrap.classList.remove('invalid');
+    terapkanTampilBila();
+    periksaLangsung(e);
+    terapkanOtomatis();
+    perbaruiInfo();
     schedulePreview();
+  }
+
+  // Kolom ber-`periksaLangsung: [kolom pemicu]` (mis. NIP pada formulir cuti) diperiksa tanpa menunggu
+  // tombol Cetak: saat isinya lengkap (sepanjang maxlength), saat kursor meninggalkannya, dan setiap
+  // kolom pemicu diganti (mis. Jenis ASN). Kolom kosong dibiarkan sampai tombol Cetak ditekan.
+  function periksaLangsung(e) {
+    var tpl = currentTemplate();
+    var asalWrap = e.target.closest && e.target.closest('.field');
+    if (!tpl || !asalWrap) return;
+    var asal = asalWrap.getAttribute('data-field');
+    (tpl.formFields || []).forEach(function (key) {
+      var def = FIELDS[key];
+      if (!def || !def.periksaLangsung || tersembunyi(key)) return;
+      var dariSendiri = key === asal;
+      if (!dariSendiri && def.periksaLangsung.indexOf(asal) === -1) return;
+      var v = readField(def, key);
+      if (!v) return;
+      if (dariSendiri && e.type === 'input' && def.maxlength && v.length < def.maxlength) return;   // masih mengetik
+      var msg = def.validate ? def.validate(v, collectData(tpl)) : null;
+      showError(key, msg);
+    });
   }
   form.addEventListener('input', onEdit);
   form.addEventListener('change', onEdit);

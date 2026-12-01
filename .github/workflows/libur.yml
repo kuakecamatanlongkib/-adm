@@ -1,0 +1,55 @@
+# Tanggal merah & cuti bersama tahun depan -> Pull Request otomatis (keputusan pemilik 1-12-2026).
+# Setiap Senin, September sampai Desember (SKB 3 Menteri biasanya terbit September), skrip membaca
+# artikel Setneg dan menambah blok tahun depan ke assets/libur.js. Hasilnya TIDAK langsung tayang:
+# dibuka sebagai Pull Request untuk diperiksa & digabung (merge) pemilik.
+#  - SKB belum terbit (Setneg 404) / data sudah ada / PR sudah dibuka -> tidak ada perubahan.
+#  - Bentuk artikel berubah atau jumlah tanggal tidak cocok -> gagal, GitHub mengirim email pemberitahuan;
+#    tambahkan data manual di assets/libur.js.
+# Syarat sekali: Settings > Actions > General > Workflow permissions >
+#   centang "Allow GitHub Actions to create and approve pull requests".
+# Bisa juga dijalankan manual: tab Actions > "Perbarui tanggal merah" > Run workflow.
+name: Perbarui tanggal merah
+
+on:
+  schedule:
+    - cron: '0 1 * 9-12 1'   # Senin 01.00 UTC (08.00 WIB), September-Desember
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  perbarui:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Baca SKB tahun depan dari Setneg
+        id: libur
+        run: node .github/scripts/perbarui-libur.mjs
+
+      - name: Buka Pull Request
+        if: steps.libur.outputs.tahun != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAHUN: ${{ steps.libur.outputs.tahun }}
+        run: |
+          cabang="libur-$TAHUN"
+          if git ls-remote --exit-code --heads origin "$cabang" > /dev/null; then
+            echo "Cabang $cabang sudah ada (Pull Request menunggu diperiksa)."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$cabang"
+          git add assets/libur.js
+          git commit -m "Tanggal merah dan cuti bersama $TAHUN (SKB 3 Menteri)"
+          git push origin "$cabang"
+          gh pr create --base main --head "$cabang" \
+            --title "Tanggal merah dan cuti bersama $TAHUN" \
+            --body-file ringkasan-libur.md

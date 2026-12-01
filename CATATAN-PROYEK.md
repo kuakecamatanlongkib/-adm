@@ -39,6 +39,10 @@ kua-longkib/
    ├─ surat.css          # gaya halaman surat (A4 + aturan @media print + mode compact)
    ├─ util.js            # helper bersama (format tanggal, Title Case, escape)
    ├─ config.js          # identitas kantor: KOP + tanda tangan (dipakai semua surat)
+   ├─ libur.js           # libur nasional & cuti bersama per tahun (SKB 3 Menteri) ← tambah tiap tahun
+   ├─ rekap-cuti.js      # sisa cuti per NIP dari web app Apps Script (hanya index.html)
+   (apps-script/         # kode web app rekap cuti per NIP; dipasang di akun KUA, lihat bagian Google Apps Script)
+   (.github/             # PR otomatis tanggal merah tahunan: workflows/libur.yml + scripts/perbarui-libur.mjs)
    ├─ templates.js       # ★ KATALOG SURAT + pustaka field  ← edit di sini
    ├─ datepicker.js      # komponen kalender custom (tampil dd/mm/yyyy, simpan ISO)
    ├─ app.js             # logika form (pemilih kartu, field dinamis, validasi, transform,
@@ -94,7 +98,7 @@ Menambah surat baru = menambah **satu objek** di `KUA_TEMPLATES` (tidak menyentu
   terlihat). **Bawaan selalu Pas lebar** (permintaan pemilik); pilihan tidak diingat, jadi
   setiap kali halaman dibuka kembali ke Pas lebar.
 - **Garis batas halaman 1:** bila isi melewati tinggi area cetak halaman 1 (A4 260 mm; F4 293 mm;
-  formulir 261 mm), muncul garis merah putus-putus + label, dan badge "Lebih dari 1 halaman" (panel
+  formulir 261 mm; formulir cuti 267 mm), muncul garis merah putus-putus + label, dan badge "Lebih dari 1 halaman" (panel
   pratinjau / toolbar mandiri). Sudah dicek cocok dengan pemenggalan PDF sungguhan (N7, 25 syarat).
   Karena itu ruang tepi layar `.page.formulir` disamakan dengan `@page formulir` (18 mm atas/bawah).
 - **Cetak di layar lebar:** validasi → (bila kertas F4: dialog pengingat) → judul halaman induk
@@ -220,8 +224,34 @@ mengikuti PMA dan tidak boleh "dipercantik".
   hapus. Disimpan sebagai beberapa nilai dipisah baris-baru; baris kosong diabaikan.
   Opsi: `addLabel` (teks tombol tambah). Dipakai surat N7 (daftar syarat/alasan).
 - `half: true` → ditata 2 kolom berdampingan dengan field `half` berikutnya
+- `third: true` → tiga field `third` berurutan ditata 3 kolom sebaris (`.row-3`, tetap sebaris di HP;
+  dipakai sisa cuti N-2 / N-1 / N)
+- `tampilBila: { kolom, nilai }` → kolom hanya tampil bila kolom lain bernilai itu (TMT PPPK). Kolom
+  tersembunyi dibaca kosong dan tidak divalidasi (`tersembunyi()` / `terapkanTampilBila()` di `app.js`,
+  dijalankan setiap ada isian berubah).
 - `default: 'today'` → tanggal otomatis hari ini
-- `validate(v)` → kembalikan pesan error atau null (mis. NIK 16 digit)
+- `validate(v, d)` → kembalikan pesan error atau null (mis. NIK 16 digit); `d` = seluruh isian form,
+  untuk aturan yang bergantung kolom lain (tanggal selesai cuti >= mulai, NIP PNS vs Jenis ASN)
+- `periksaLangsung: ['kolomPemicu']` → `validate` dijalankan tanpa menunggu Cetak: saat isi lengkap
+  (sepanjang `maxlength`), saat kursor meninggalkan kolom, dan saat kolom pemicu berubah (NIP ← Jenis ASN;
+  Sampai Tanggal ← Mulai Tanggal). Kolom kosong tetap menunggu Cetak (`periksaLangsung()` di `app.js`).
+- `type: 'info'` + `isi(d)` → bukan isian: kotak keterangan hasil hitungan `{teks, rincian, peringatan, redup}`,
+  dihitung ulang setiap form berubah (`perbaruiInfo()`); nilainya tidak dikirim ke surat (Lamanya Cuti).
+  `label: ''` → tanpa judul (keterangan sumber sisa cuti).
+- `tampilBila` boleh **fungsi(d)** → true/false (TMT PPPK: hanya bila angkatan belum di `config.js`).
+- `aktifBila: { kolom, placeholder }` → kolom terkunci (disabled, isi dikosongkan) sampai kolom lain diisi;
+  hanya berlaku bila kolom sumber ada di surat itu (NIP menunggu Jenis ASN).
+- `otomatis(d)` → `{nilai}` = kolom diisi & dikunci (readonly, latar abu-abu); `null` = dibuka untuk diisi
+  manual (nilai otomatis sebelumnya dihapus). `terapkanOtomatis()` di app.js (sisa cuti dari rekap).
+- `maks: 'today'` (kolom tanggal) → kalender tidak menawarkan tanggal/tahun sesudah hari ini (TMT, semua
+  tanggal lahir). `KUADatePicker.create(wrap, { maks })`.
+- Template `saatDipilih(segarkan)` → dipanggil saat surat dipilih/dikosongkan; `segarkan()` menghitung ulang
+  kolom otomatis, keterangan, dan pratinjau (Formulir Cuti: `KUARekapCuti.pasang`, jawaban rekap per NIP).
+- Template `nipPenandaTangan: true` → kolom NIP Plh diminta (surat yang mencetak NIP penanda tangan).
+- `petunjuk: function(d)` → catatan kuning di bawah kolom (tidak memblokir cetak), diperbarui di `perbaruiInfo()`;
+  disembunyikan saat kolom merah.
+- `periksaUlang: true` → kolom yang sudah diisi diperiksa lagi (`validate`) saat data luar tiba lewat `segarkan()`
+  (kolom Nama: cocok/tidak dengan NIP menurut rekap cuti).
 - `transform`:
   - `titlecase` → awal tiap kata kapital; **bagian setelah koma dibiarkan** (untuk gelar,
     mis. `budi, S.H.` → `Budi, S.H.`). Dipakai: nama, tempat lahir.
@@ -281,13 +311,22 @@ Bila Kepala KUA cuti atau dinas luar, surat ditandatangani **Plh.**
   Entri **pertama** (`kepala`) jadi default. Entri `plh` memakai jabatan
   "Plh. Kepala Kantor Urusan Agama / Kecamatan Longkib".
 - `nama` ditulis **tanpa gelar**; `nip` berisi angka saja (label "NIP" ditambahkan otomatis).
-- **Bila Plh berganti orang:** cukup ubah `nama` & `nip` pada entri `plh` di `config.js`.
+  `namaGelar` (nama bergelar) hanya dipakai Formulir Cuti.
+- **Plh diketik di form** (keputusan pemilik 1-12-2026, semua surat): entri `plh` bertanda `manual: true`,
+  tanpa nama/NIP. Saat "Plh." dipilih, muncul kolom **Nama Plh. Kepala KUA** (`namaPlhKua`) dan, hanya di
+  surat yang mencetak NIP penanda tangan (`nipPenandaTangan: true`: BIMWIN, Memeluk Islam, SIMAS, N7;
+  Formulir Cuti memasangnya sendiri), **NIP Plh** (`nipPlhKua`). Blok tanda tangan PMA tetap tanpa NIP.
+  `KUAUtil.ttdAktif(d)` mengisikan nama/NIP ketikan ini. Contoh isian: "tanpa gelar" (PMA); Formulir
+  Cuti: "dengan gelar". Nama kosong → spasi tak terputus (`isianKosong` di surat.js, `isianTeks` di
+  templates.js) agar sorotan pratinjau jatuh di tempat nama.
 - Di form, seksi **"Penanda Tangan"** dengan dropdown *Ditandatangani oleh* **ditambahkan
   otomatis** ke akhir setiap surat (lihat bagian bawah `templates.js`) — template baru
   tidak perlu menyebutnya di `formFields`. Nilai terpilih (id, mis. `plh`) dikirim lewat
   URL, lalu `surat.js` merender blok tanda tangan yang sesuai.
 - Sebuah template masih bisa **memaksa** penanda tangan sendiri lewat properti `ttd`;
   bila diisi, dropdown tidak ditambahkan ke form surat itu.
+- **Kepala Kantor Kemenag Kota** (pejabat berwenang memberikan cuti, Formulir Cuti bagian VIII):
+  `KUA_CONFIG.pejabatCuti` (`jabatan`, `nama` tanpa gelar, `nip`). Bila berganti orang, ubah di sini.
 
 ## Format Srikandi (kode TTE)
 Kotak centang **"Format Srikandi"** tepat **di bawah pemilih Jenis Surat**, sebelum "Data Surat".
@@ -374,7 +413,7 @@ pengguna tidak mahir komputer).
   Catatan uji headless: `.click()` lewat skrip tidak dianggap klik pengguna, jadi unduhan bisa diblokir;
   pakai `Input.dispatchMouseEvent`.
 
-## Template yang sudah ada (10)
+## Template yang sudah ada (11)
 1. `puskesmas-laki` — Pengantar Puskesmas, calon pengantin **laki-laki** (pemeriksaan kesehatan).
 2. `puskesmas-perempuan` — Pengantar Puskesmas, calon pengantin **perempuan** (imunisasi TT & cek kehamilan).
 3. `dispensasi-nikah` — Permohonan **Dispensasi Nikah** ke Camat (2 orang: calon suami & istri,
@@ -471,6 +510,81 @@ pengguna tidak mahir komputer).
       lalu kembali A4, Unduh PDF dengan klik mouse (PDF berisi teks, tata letak sama dengan pratinjau),
       form 360 px tanpa gulir horizontal. Rekomendasi SIMAS (pemakai `konsiderans` lain) tetap sama.
 
+11. `formulir-cuti`: **Formulir Permintaan dan Pemberian Cuti** (dari `Formulir Cuti.docx`, ditambahkan
+    1-12-2026). Kategori **Kepegawaian**. Bentuk formulir BKN seperti contoh: tanpa kop, "Subulussalam,
+    [tanggal]" + "Kepada Yth. Kepala Kantor Kementerian Agama Kota Subulussalam" di kanan atas, judul, lalu
+    delapan bagian bertabel (I Data Pegawai sampai VIII Keputusan Pejabat). Disusun lewat `susun` (lihat
+    *Properti lain*), bukan bentuk surat PMA. Semua keputusan di bawah dari pemilik (1-12-2026).
+    - **Kertas & huruf:** A4, **Arial 10 pt** (contoh: F4, 9 pt), F4 otomatis bila tumpah. Ruang tepi
+      15/15/15/20 mm (`@page cuti`), celah sel 0,2 mm, jarak antarbagian 2 mm, ruang tanda tangan 3 baris:
+      data contoh A4 dengan sisa ±7 mm; alasan 3 baris → F4. **Tanpa Format Srikandi** (`tanpaSrikandi`).
+    - **Ikuti contoh:** tempat "Subulussalam", nama pejabat **bergelar** (`namaGelar` Kepala KUA di config,
+      `pejabatCuti` Kepala Kantor "Munawar, S.E., M.Si."), lama cuti "Selama 4 (empat) | Hari" untuk semua
+      jenis cuti. Nama tanpa tanda kurung; label baris sisa N-2/N-1/N (contoh: "N2", "N1", "2026").
+    - **Jenis ASN** PNS/PPPK **tanpa nilai bawaan**; **NIP terkunci** (`aktifBila`, "Pilih Jenis ASN dulu")
+      sampai Jenis ASN dipilih (hanya di surat yang punya kolom Jenis ASN; Surat Tugas tidak).
+    - **Masa kerja otomatis** (`masaKerja()`) sampai tanggal surat, "04 Tahun 05 Bulan" (contoh docx lama
+      menulis 04 Tahun 07 Bulan; pemilik: hitungan NIP yang benar). PNS: NIP digit 9-12 & 13-14, TMT tanggal 1.
+      PPPK: NI PPPK hanya memuat tahun (digit 13-14 = kode "21"), jadi muncul kolom **TMT PPPK** yang diketik
+      staf (pemilik: data TMT per angkatan tidak tersedia, kolom ketik cukup; kalender maks hari ini; harus
+      sebelum tanggal surat).
+    - **Penjagaan PNS + NIP PPPK** (`cekNipPns()`): kolom NIP langsung merah saat digit ke-18 diketik atau
+      Jenis ASN diganti (`periksaLangsung`): "Bukan NIP PNS. Pilih Jenis ASN PPPK." (pesan ringkas, permintaan
+      pemilik). Kebalikannya (PPPK + NIP PNS) tidak dijaga: aturan kode NI PPPK tidak ada di sumber resmi.
+    - **Jabatan** dropdown berkelompok: Penghulu / Penyuluh Agama Islam (Ahli Pertama sampai Ahli Utama,
+      "Penghulu - Ahli Pertama") dan Penata Layanan Operasional ("Penatapa" di pesan = salah ketik).
+    - **Lamanya cuti otomatis** (tidak diketik; `lamaCuti()` → `KUAUtil.hariKerja`): hari kerja Senin-Jumat
+      dikurangi **libur nasional & cuti bersama** di `assets/libur.js` (SKB 3 Menteri 2026 & 2027, setneg.go.id).
+      Keterangan form ringkas: "3 hari kerja" / "Tidak dihitung: Sabtu/Minggu, 14 Mei (libur), 15 Mei (cuti
+      bersama)." Ditolak langsung: selesai sebelum mulai ("Harus sesudah tanggal mulai."), tanpa hari kerja,
+      dan **tahun tanpa data libur** ("Data libur 2028 belum ada. Hubungi pengelola aplikasi.").
+      > **Pembaruan tahunan: Pull Request otomatis** (pilihan pemilik): `.github/workflows/libur.yml` setiap
+      > Senin September-Desember menjalankan `.github/scripts/perbarui-libur.mjs` (baca artikel SKB di
+      > setneg.go.id, slug `inilah_skb_3_menteri_libur_nasional_dan_cuti_bersama_<tahun>`) dan membuka PR
+      > cabang `libur-<tahun>` untuk diperiksa pemilik. Hanya bila jumlah tanggal terbaca = jumlah yang disebut
+      > artikel; 404 = belum terbit; gagal = email GitHub, tambah manual. Diuji dengan halaman 2026 (bentuk
+      > "1. 21-22 Maret (Sabtu-Minggu): ...") & 2027 (bentuk "Rabu-Kamis, 10-11 Maret 2027: ..."): sama persis
+      > dengan data. Syarat sekali setelah push: Settings > Actions > General > "Allow GitHub Actions to create
+      > and approve pull requests". Uji lokal: `node .github/scripts/perbarui-libur.mjs --uji <html> <tahun>`.
+      > Dicocokkan dengan rekap cuti Kankemenag 2026 (tab Kantor Kemenag, 115 kelompok): 109 sama. 6 beda:
+      > 4 menghitung hari Sabtu (2 pegawai, tampaknya 6 hari kerja), 2 tampak salah hitung di rekap.
+    - **Sisa cuti otomatis dari rekap** lewat **Google Apps Script** (lihat bagian *Google Apps Script (rekap
+      cuti)*): Google Sheet "Pendataan Cuti Tahunan ASN Kemenag Subulussalam", **tab KUA** (semua KUA; 64 pegawai
+      per 1-12-2026). `assets/rekap-cuti.js` bertanya ke web app per NIP (`config.js` → `rekapCutiUrl`) dan
+      menerima angka NIP itu saja, tanpa nama. **Alamat sheet tidak ada di repo** (keputusan pemilik: repo publik;
+      sempat dicoba "tempel tautan per perangkat", diganti Apps Script). Kolom N di sheet = 12 dikurangi cuti
+      yang sudah diambil; di formulir ditulis **sisa sebelum cuti ini** (cuti tercatat yang mulai pada/sesudah
+      tanggal mulai ditambahkan kembali). Cocok dengan contoh docx (cuti 31 Agustus: 6/6/6). "-" (PPPK baru)
+      ditulis "-". Bila ada: kolom terisi & terkunci (`otomatis`). **Pagar:** tahun cuti ≠ tahun rekap ("Rekap
+      cuti 2027 belum ada. Isi manual."), NIP tidak ada, atau rekap gagal dibaca (dicoba lagi 30 detik
+      kemudian) → kolom dibuka, isi manual. Jalan juga saat dibuka dari file:// (web app mengizinkan semua asal).
+      > Tanggal salah ketik di luar tahun rekap (mis. 2027 di sheet 2026) diabaikan. Diperiksa 1-12-2026: jawaban
+      > web app sama dengan sheet untuk 64 dari 64 NIP (sisa N-2/N-1/N & semua tanggal cuti).
+    - **Nama & NIP harus milik orang yang sama** (pemilik, 1-12-2026): nama ketikan ikut ditanyakan ke web app
+      (`&nama=`), skrip menjawab `namaCocok`/`namaMirip` (nama di rekap tidak pernah dikirim). `bandingNama` (v6):
+      **cocok** = sama setelah dirapikan (huruf besar/kecil, spasi termasuk spasi hilang, tanda baca & petik, gelar:
+      sesudah koma / kata bertitik / daftar `GELAR` seperti SH, SHI, SE; variasi Muhammad/Mhd/Moh); **mirip** = salah
+      ketik <= 1 huruf (nama < 12 huruf) atau <= 2 huruf (huruf tertukar = 1), atau nama tengah kurang/lebih asal >= 2
+      kata sama berurutan → data tetap diberikan, kolom Nama diberi **petunjuk kuning** "Ejaan nama sedikit berbeda
+      dengan rekap cuti. Periksa kembali." (`petunjuk`, tidak memblokir cetak; rekap sendiri bisa salah ketik);
+      **beda** → ditolak. Diuji lokal 1-12-2026: nama sendiri 64/64 & versi ketikan 64/64 cocok, 4.032 pasangan NIP +
+      nama pegawai lain semuanya "beda" (tidak ada yang keliru mirip). Tidak cocok → kolom Nama merah "Nama tidak cocok
+      dengan NIP di rekap cuti.", sisa cuti tidak diisi, Cetak ditolak. NIP tidak ada di rekap / rekap tidak
+      terbaca → tidak diperiksa. Pertanyaan ditunda 0,6 detik sesudah berhenti mengetik. **Skrip hanya memberi angka
+      sisa & tanggal cuti bila nama & NIP cocok** (v5, keputusan pemilik: alamat web app ada di repo publik, NIP saja
+      tidak boleh cukup untuk melihat data cuti seseorang); aplikasi baru bertanya setelah Nama & NIP terisi. Diperiksa 1-12-2026 untuk
+      64 pegawai: nama di sheet & versi ketikan ("Huruf Awal, Gelar") cocok 64/64, nama pegawai lain ditolak 64/64.
+    - **Plh. Kepala KUA** (berlaku semua surat, lihat *Penanda tangan*) dan **Plh. Kepala Kantor** (bagian VIII,
+      `pejabatCuti` → `plh`): nama & NIP diketik staf; kolom muncul saat Plh dipilih dan wajib diisi.
+    - Isian kosong di formulir diganti spasi tak terputus (`isian()`), agar sorotan pratinjau jatuh di tempat
+      isian (mis. nama Plh), bukan di kata sebelumnya ("Subulussalam").
+    - Diuji 1-12-2026 (Chrome headless + DevTools, server lokal, `uji-akhir.mjs` di scratchpad sesi): 41
+      pemeriksaan lulus, lalu 42 setelah aturan nama & NIP (semua ketentuan di atas, web app Apps Script
+      sungguhan, file://, HP 320 px). Juga diuji lewat **Chrome DevTools MCP** (klik & ketik di Chrome yang
+      bisa ditonton pemilik) untuk 30 aturan pemilik; PDF A4 1
+      halaman; ke-10 surat lama identik dengan versi sebelumnya (dengan & tanpa Srikandi, Plh diketik). Sorotan
+      26 kolom tanggal di 11 surat tepat di teks tanggalnya. Belum lewat MCP browser (tidak tersambung).
+
 ### Properti khusus tata letak formulir (dipakai N7)
 - `formLayout: true` → kop teks rata tengah tanpa logo/garis (bukan kop 3 kolom standar).
 - `lampiranRef: [...]` → teks kecil kiri atas (mis. "Lampiran XI" / dasar hukum).
@@ -518,9 +632,19 @@ pengguna tidak mahir komputer).
   & badge "Lebih dari 1 halaman" tetap muncul. Saat ini Ikrar, N10, Dispensasi; surat lain cukup ditambah
   properti ini bila perlu.
 - `placeholder: { nomor: '...' }` → contoh isian per template (mis. format nomor SKet/Rek).
+- `susun: function(d, h)` → template menyusun **seluruh isi lembar** sendiri (formulir cuti); bagian
+  bawaan (kop, nomor, tanda tangan) tidak dipakai. `h` = `esc`, `nl2br`, `tglTeks` ("Longkib, ..."), `ttd`
+  (Kepala/Plh pilihan form). Nilai pilihan yang dibandingkan pakai `polos()` (buang penanda pratinjau).
+- `tepi: 'cuti'` → kunci ruang tepi atas+bawah di `TEPI_ATAS_BAWAH` (`surat.js`) untuk garis batas
+  halaman 1 & peralihan F4 (cuti: 30 mm → A4 267 mm, F4 300 mm); pasangannya `@page cuti` di `surat.css`.
+  Bawaan: `formulir` (N7) atau `biasa`. `pdf.js` belum mengenal `tepi` (cuti tidak memakai Unduh PDF).
+- `tanpaSrikandi: true` → pilihan Format Srikandi disembunyikan untuk surat ini (`form.tanpa-srikandi`).
 
 ### Helper di `util.js`
 - `KUAUtil.tglIndo(iso)` → "8 Juni 2026"; `KUAUtil.hariIndo(iso)` → "Senin".
+- `KUAUtil.terbilang(n)` → 4 → "empat", 12 → "dua belas" (1 sampai 999; formulir cuti).
+- `KUAUtil.hariKerja(mulai, selesai)` → `{hari, akhirPekan, dilewati, tanpaData}`: hari kerja Senin-Jumat
+  dikurangi `window.KUA_LIBUR` (`assets/libur.js`, dimuat di index.html & surat.html sebelum templates.js).
 - `KUAUtil.ttdAktif(d)` → entri penanda tangan yang berlaku (pilihan form, atau entri pertama
   `config.js`). Dipakai `surat.js` untuk blok tanda tangan, dan oleh template yang perlu
   menyebut identitas penanda tangan di badan surat.
@@ -562,6 +686,24 @@ Start-Process -FilePath $chrome -Wait -NoNewWindow -ArgumentList @('--headless',
 > Protocol dari Node (Node v26 punya `WebSocket` bawaan) dengan server statis lokal, agar
 > iframe sama-origin seperti di GitHub Pages.
 File uji berpola `__*.pdf`, `__*.png`, `cek-*.pdf`, `contoh-*.pdf` di-*ignore* oleh `.gitignore`.
+
+## Google Apps Script (rekap cuti)
+Web app yang menjawab sisa cuti per NIP untuk Formulir Cuti (dibuat 1-12-2026 lewat `clasp`).
+- **Akun:** kuakecamatanlongkib@gmail.com (sama dengan akun repo GitHub, keputusan pemilik). Proyek
+  "Rekap Cuti KUA Longkib", scriptId `1mhnqKYZSRq595k_YonuVbNQfEQaugb8EsTXVGJmtaFyBj_bwPE-fnlb5`
+  (editor: script.google.com/d/<scriptId>/edit). Deployment web app (alamat tetap):
+  `AKfycbwt4QmjvpgNu2vS7hoklPUIhhldIhqbpce2TjlOoPOGn8mz41nvRjklWikzlNQSyZs9wg` → `config.js` → `rekapCutiUrl`.
+- **Kode** di repo: `apps-script/rekap-cuti.gs` + `apps-script/appsscript.json`, dengan `SHEET_ID = 'ISI_ID_SHEET'`
+  (penanda; ID asli hanya di skrip yang terpasang). Izin hanya `spreadsheets.readonly`; sheet dibaca lewat
+  layanan lanjutan **Sheets API** (`SpreadsheetApp.openById` menuntut izin baca-tulis, sengaja dihindari).
+  Web app: jalan sebagai pemilik, akses "siapa saja"; jawaban disimpan sementara 5 menit (CacheService).
+  Angka & tanggal cuti hanya untuk pasangan nama + NIP yang cocok (v5); NIP tak terdaftar dijawab `ada:false`.
+  Riwayat deploy: v1 SpreadsheetApp (gagal: perlu izin tulis), v2 Sheets API, v3 Properti Skrip, v4 namaCocok, v5 wajib nama, v6 nama mirip (salah ketik kecil).
+- **File rekap berganti:** editor skrip > Setelan Project > Properti Skrip > `SHEET_ID` = ID file baru (dan
+  `NAMA_TAB` bila nama tab bukan "KUA") > Simpan. Tanpa deploy ulang; alamat web app & aplikasi tetap.
+- **Ubah kode:** salin `apps-script/` ke folder di LUAR repo, isi `SHEET_ID` asli, lalu `clasp push --force` dan
+  `clasp update-deployment <deploymentId>` (alamat tetap). `clasp` login dengan akun KUA di atas. Login
+  `clasp` akun klinik (hajaraswadklinikgigi@gmail.com) sudah dihapus dari komputer ini atas permintaan pemilik.
 
 ## Deploy (update situs live)
 ```powershell

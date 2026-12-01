@@ -155,9 +155,35 @@ select.input option, select.input optgroup { color: var(--ink); }
 .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .row-2 > .field { margin-bottom: 14px; }
 @media (max-width: 420px) { .row-2 { grid-template-columns: 1fr; gap: 0; } }
+/* Tiga kolom pendek (field `third`, mis. sisa cuti N-2 / N-1 / N): tetap sebaris di HP.
+   Label bisa terlipat beda-beda ("Sisa N-2 (opsional)" dua baris, "Sisa N (opsional)" satu baris),
+   jadi label mengisi sisa tinggi dan kotak isian ketiganya selalu sejajar di bawah. */
+.row-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.row-3 > .field { display: flex; flex-direction: column; margin-bottom: 14px; }
+.row-3 > .field label.flabel { flex: 1 0 auto; }
+
+/* Kolom info (`type: 'info'`, mis. Lamanya Cuti): hasil hitungan, bukan isian */
+.field-info .flabel { display: block; margin-bottom: 6px; font-size: var(--fs-sm); font-weight: 500; color: var(--ink-2); }
+.info-isi { padding: 10px 12px; border-radius: var(--radius-sm); background: var(--surface-2); color: var(--ink); }
+.info-teks { font-size: var(--fs-base); font-weight: 600; }
+.info-rincian { margin-top: 4px; font-size: var(--fs-sm); line-height: 1.45; color: var(--ink-2); }
+.info-isi.redup .info-teks { font-size: var(--fs-sm); font-weight: 400; color: var(--muted); }
+.info-isi.peringatan { background: var(--danger-soft); }
+.info-isi.peringatan .info-teks { color: var(--danger); }
+/* Kolom bersyarat (`tampilBila`) yang baru muncul */
+.field.muncul { animation: kua-naik 200ms var(--ease-out); }
 
 .error-msg { display: none; margin-top: 6px; font-size: var(--fs-cap); color: var(--danger); }
+/* Kolom terkunci (`aktifBila`, mis. NIP sebelum Jenis ASN dipilih) */
+.input:disabled { background: var(--surface-2); color: var(--muted); cursor: not-allowed; }
+/* Kolom terisi otomatis (`otomatis`, mis. sisa cuti dari rekap): tidak bisa diketik */
+.field.otomatis .input { background: var(--surface-2); border-color: var(--line); }
+.field.otomatis .input:focus { box-shadow: none; border-color: var(--line-strong); }
 .field.invalid .input, .field.invalid textarea { border-color: var(--danger); }
+/* Petunjuk kuning (`petunjuk`): peringatan yang tidak memblokir cetak; disembunyikan bila ada error merah */
+.petunjuk-kolom { margin-top: 6px; font-size: var(--fs-cap); line-height: 1.45; color: #7a4a00; }
+.petunjuk-kolom::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: #d08a00; vertical-align: 1px; }
+.field.invalid .petunjuk-kolom { display: none; }
 .field.invalid .input:focus, .field.invalid textarea:focus { box-shadow: 0 0 0 3px var(--danger-soft); }
 .field.invalid .error-msg { display: block; }
 
@@ -202,6 +228,9 @@ select.input option, select.input optgroup { color: var(--ink); }
 }
 .dp-grid .day.today { box-shadow: inset 0 0 0 1px var(--green); color: var(--green-dark); font-weight: 600; }
 .dp-grid .day.sel { background: var(--green); color: #fff; font-weight: 600; }
+/* Sesudah batas (`maks: 'today'`, mis. TMT & tanggal lahir): tidak bisa dipilih */
+.dp-grid .day.mati { color: var(--line-strong); cursor: default; }
+.dp-nav:disabled { color: var(--line-strong); cursor: default; }
 .dp-foot { display: flex; justify-content: space-between; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
 .dp-foot button {
   border: 0; background: transparent; color: var(--green-dark); cursor: pointer;
@@ -238,6 +267,8 @@ select.input option, select.input optgroup { color: var(--ink); }
 /* Belum ada jenis surat dipilih: bilah tombol & pilihan Format Srikandi disembunyikan
    (belum ada yang bisa dicetak/dikosongkan) */
 form:not(.ada-surat) .actions, form:not(.ada-surat) .opsi { display: none; }
+/* Surat tanpa Format Srikandi (template `tanpaSrikandi`, mis. formulir cuti) */
+form.tanpa-srikandi .opsi { display: none; }
 form.ada-surat .actions, form.ada-surat .opsi { animation: kua-muncul 200ms ease-out; }
 /* Pilihan Format Srikandi: di bawah pemilih jenis surat, sebelum kolom Nomor Surat */
 .opsi {
@@ -374,6 +405,7 @@ footer.note:empty { display: none; }
   .input:hover, textarea:hover { border-color: #aab4be; }
   .input:focus:hover, textarea:focus:hover { border-color: var(--green); }
   .dp-nav:hover, .dp-grid .day:hover { background: var(--surface-2); }
+  .dp-nav:disabled:hover, .dp-grid .day.mati:hover { background: transparent; }
   .dp-grid .day.sel:hover { background: var(--green-dark); }
   .dp-foot button:hover, .list-add:hover { background: var(--green-soft); }
   .list-del:hover { color: var(--danger); border-color: #eeb4ad; background: var(--danger-soft); }
@@ -418,7 +450,7 @@ footer.note:empty { display: none; }
 @keyframes kua-muncul { from { opacity: 0; } }
 /* "Kurangi gerakan": tanpa geser/skala, hanya memudar (tetap membantu memahami perubahan) */
 @media (prefers-reduced-motion: reduce) {
-  .tpl-picker.open .tpl-menu, .dp-pop, .kua-dialog[open], #fields.muncul { animation-name: kua-muncul; }
+  .tpl-picker.open .tpl-menu, .dp-pop, .kua-dialog[open], #fields.muncul, .field.muncul { animation-name: kua-muncul; }
   .btn:active, .kua-dialog-aksi button:active { transform: none; }
   .tpl-select-chevron { transition: none; }
 }

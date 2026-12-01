@@ -305,6 +305,24 @@ table.data.saksi-data td.label { width: 58px; }
 
 .tebal { font-weight: bold; }
 
+/* ---------- Formulir Permintaan dan Pemberian Cuti (bentuk formulir BKN, contoh "Formulir Cuti.docx") ----------
+   Bukan naskah dinas: tanpa kop, Arial 10 pt (keputusan pemilik; contoh 9 pt di F4), tabel bergaris.
+   Ruang tepi layar = ruang tepi cetak (@page cuti di bawah). */
+.page.cuti { padding: 15mm 15mm 15mm 20mm; font-size: 10pt; line-height: 1.15; text-align: left; }
+.cuti-tujuan { width: max-content; max-width: 100%; margin-left: auto; }
+.cuti-judul { margin: 4mm 0 3mm; text-align: center; font-weight: bold; }
+/* Jarak & celah sel dibuat rapat (seperti contoh) agar data biasa muat A4 tanpa mengecilkan huruf. */
+table.cuti {
+  width: 100%; table-layout: fixed; border-collapse: collapse; margin: 0 0 2mm;
+  break-inside: avoid; page-break-inside: avoid;
+}
+table.cuti td { border: 1px solid #000; padding: 0.2mm 1.5mm; vertical-align: top; overflow-wrap: anywhere; }
+table.cuti td:empty::after { content: "\00a0"; }   /* sel kosong tetap setinggi satu baris */
+table.cuti td.tengah { text-align: center; }
+table.cuti td.tanpa-garis { border: none; }
+table.cuti tr.ruang-putusan td { height: 2.3em; }   /* tempat centang & alasan pertimbangan/keputusan */
+.cuti-ttd .space { height: 3.45em; }               /* 3 baris (contoh: ±3-4 baris 9 pt) */
+
 /* Rekomendasi Nikah (Model N10): bentuk SIMKAH. "Model N10" tebal di kanan atas, tanggal
    sebaris Nomor; label meta lebih lebar agar "Nomor Pendaftaran" tidak terlipat. */
 .page.n10 .model-kode { font-weight: bold; margin: 0 0 2px; }
@@ -334,12 +352,17 @@ ol.syarat li { padding: 1px 0; text-align: justify; }
     margin: 18mm 22mm 18mm 25mm;
     @top-center { content: none; }
   }
+  @page cuti {
+    margin: 15mm 15mm 15mm 20mm;
+    @top-center { content: none; }
+  }
   body, html.embed body { background: #fff; }
   .toolbar, .kua-dialog { display: none !important; }
   /* Batalkan skala layar (diatur surat.js lewat style inline) */
   .sheet { width: auto !important; height: auto !important; margin: 0 !important; }
   .page { width: auto; min-height: auto; margin: 0; padding: 0; box-shadow: none !important; transform: none !important; }
   .page.formulir { page: formulir; padding: 0; }
+  .page.cuti { page: cuti; padding: 0; }
   .batas-halaman { display: none !important; }
 }
 

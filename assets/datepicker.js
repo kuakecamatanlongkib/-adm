@@ -44,10 +44,12 @@
 
   var openInstance = null;
 
-  function DatePicker(wrap) {
+  // opsi.maks: 'today' -> tanggal sesudah hari ini tidak bisa dipilih (mis. TMT, tanggal lahir).
+  function DatePicker(wrap, opsi) {
     this.wrap = wrap;
     this.display = wrap.querySelector('.dp-display');
     this.hidden = wrap.querySelector('.dp-hidden');
+    this.maksHariIni = !!(opsi && opsi.maks === 'today');
 
     var init = parseISO(this.hidden.value);
     var base = init || new Date();
@@ -134,8 +136,16 @@
     this.render();
   };
 
+  // Batas akhir yang boleh dipilih (tengah malam hari ini), atau null.
+  DatePicker.prototype.batas = function () {
+    if (!this.maksHariIni) return null;
+    var n = new Date();
+    return new Date(n.getFullYear(), n.getMonth(), n.getDate());
+  };
   DatePicker.prototype.pick = function (day) {
-    this.setDate(new Date(this.viewYear, this.viewMonth, day));
+    var dt = new Date(this.viewYear, this.viewMonth, day), b = this.batas();
+    if (b && dt > b) return;
+    this.setDate(dt);
   };
   DatePicker.prototype.setDate = function (dt) {
     this.selected = dt;
@@ -156,8 +166,13 @@
 
   DatePicker.prototype.render = function () {
     var now = new Date();
-    var maxYear = now.getFullYear() + 5;
+    var batas = this.batas();
+    var maxYear = batas ? batas.getFullYear() : now.getFullYear() + 5;
     var minYear = now.getFullYear() - 100;
+    if (batas && (this.viewYear > batas.getFullYear() ||
+        (this.viewYear === batas.getFullYear() && this.viewMonth > batas.getMonth()))) {
+      this.viewYear = batas.getFullYear(); this.viewMonth = batas.getMonth();   // jangan tampilkan bulan sesudah batas
+    }
 
     var monthOpts = BULAN.map(function (b, i) {
       return '<option value="' + i + '"' + (i === this.viewMonth ? ' selected' : '') + '>' + b + '</option>';
@@ -175,7 +190,9 @@
           '<select class="dp-month" aria-label="Bulan">' + monthOpts + '</select>' +
           '<select class="dp-year" aria-label="Tahun">' + yearOpts + '</select>' +
         '</div>' +
-        '<button type="button" class="dp-nav dp-next" aria-label="Bulan berikutnya">' + IKON_KANAN + '</button>' +
+        '<button type="button" class="dp-nav dp-next" aria-label="Bulan berikutnya"' +
+          (batas && this.viewYear === batas.getFullYear() && this.viewMonth === batas.getMonth() ? ' disabled' : '') +
+          '>' + IKON_KANAN + '</button>' +
       '</div>';
 
     var grid = '<div class="dp-grid">';
@@ -186,6 +203,10 @@
     for (var i = 0; i < firstDow; i++) grid += '<div class="empty"></div>';
     for (var d = 1; d <= daysInMonth; d++) {
       var cur = new Date(this.viewYear, this.viewMonth, d);
+      if (batas && cur > batas) {   // sesudah batas: tampil pudar, tidak bisa dipilih
+        grid += '<div class="day mati" aria-disabled="true">' + d + '</div>';
+        continue;
+      }
       var cls = 'day';
       if (sameDay(cur, this.selected)) cls += ' sel';
       else if (sameDay(cur, now)) cls += ' today';
@@ -212,6 +233,6 @@
   });
 
   window.KUADatePicker = {
-    create: function (wrap) { return new DatePicker(wrap); }
+    create: function (wrap, opsi) { return new DatePicker(wrap, opsi); }
   };
 })();
