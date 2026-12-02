@@ -533,15 +533,19 @@ pengguna tidak mahir komputer).
     - **Penjagaan PNS + NIP PPPK** (`cekNipPns()`): kolom NIP langsung merah saat digit ke-18 diketik atau
       Jenis ASN diganti (`periksaLangsung`): "Bukan NIP PNS. Pilih Jenis ASN PPPK." (pesan ringkas, permintaan
       pemilik).
-    - **Penjagaan Jenis ASN lewat rekap** (`cekJenisRekap()`, perbaikan bug yang dilaporkan pemilik 1-12-2026:
+    - **Penjagaan Jenis ASN lewat rekap** (`cekJenisAsn()`, perbaikan bug yang dilaporkan pemilik 1-12-2026:
       nama & NIP PNS benar lalu Jenis ASN diganti PPPK tetap bisa dicetak). Pilihan pemilik: cara (b), dari rekap,
       bukan dari kode NIP (aturan kode NI PPPK tidak ada di sumber resmi). Apps Script v7 mengirim `jenis` dari
       kolom **"Pangkat / Golongan"** (`jenisDariGolongan`: "III/a" / "Penata Muda (III/a)" = PNS, angka Romawi
       "IX" / "Golongan V" = PPPK, lainnya kosong), **hanya bila nama & NIP cocok**. Jenis ASN berbeda → kolom NIP
       merah "Di rekap cuti pegawai ini PNS. Pilih Jenis ASN PNS." (atau PPPK), Cetak ditolak. Diperiksa langsung
       saat Jenis ASN / Nama diganti dan saat jawaban rekap tiba (`periksaLangsung: ['jenisAsn', 'nama']`,
-      `periksaUlang`). NIP tidak ada di rekap, rekap tak terbaca, atau nama tidak cocok → tidak diperiksa
-      (penjagaan `cekNipPns` tetap berlaku). Rekap 2-12-2026: 65 pegawai, 25 "x/y" semuanya NIP PNS, 40 Romawi
+      `periksaUlang`). **Cadangan dari kode NIP** (cara (a), ditambahkan atas permintaan pemilik 2-12-2026): bila
+      rekap tidak memberi jenis (NIP tidak ada di rekap, rekap tak terbaca / masih dimuat, nama tidak cocok),
+      PPPK dengan digit 13-14 NIP = bulan (01-12) ditolak "Ini NIP PNS. Pilih Jenis ASN PNS." (NI PPPK berkode
+      "21"). Jawaban rekap selalu didahulukan; arah PNS + NI PPPK tetap lewat `cekNipPns`. Diuji MCP: NIP PNS di
+      luar rekap + PPPK merah, + PNS bersih; NI PPPK di luar rekap + PNS merah, + PPPK bersih; nama salah → Nama
+      merah dan NIP merah (cadangan); nama benar → pesan rekap; fetch gagal (internet putus) → cadangan berlaku. Rekap 2-12-2026: 65 pegawai, 25 "x/y" semuanya NIP PNS, 40 Romawi
       semuanya NI PPPK ("21"); web app menjawab `jenis` benar 65/65, tidak ada `jenis` untuk nama salah/kosong.
       Diuji lewat Chrome DevTools MCP: PNS → PPPK merah & Cetak ditolak (satu-satunya kolom merah), kembali PNS →
       tercetak, masa kerja dari NIP; PPPK → PNS merah ("Bukan NIP PNS"); nama orang lain → hanya Nama merah;
