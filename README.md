@@ -29,7 +29,8 @@ Berjalan **sepenuhnya di browser** (tanpa server). Bisa dipakai dari komputer ma
 > selesai: hari kerja Senin sampai Jumat, tanpa tanggal merah dan cuti bersama. **Sisa cuti** diambil
 > otomatis dari rekap cuti Kankemenag (tab KUA) lewat Google Apps Script yang menjawab per NIP
 > (`apps-script/`, dipasang di akun KUA). Alamat sheet rekap tidak disimpan di aplikasi. Bila tahun atau
-> NIP belum ada di rekap, sisa cuti diisi manual.
+> NIP belum ada di rekap, sisa cuti diisi manual. **Jenis ASN** dicocokkan dengan kolom Pangkat / Golongan
+> di rekap ("III/a" = PNS, angka Romawi = PPPK): bila berbeda, kolom NIP merah dan surat tidak bisa dicetak.
 > Nama & NIP Kepala Kantor Kemenag Kota ada di `config.js` (`pejabatCuti`).
 
 > **Plh. Kepala KUA:** di semua surat, nama Plh (dan NIP, bila suratnya mencantumkan NIP) diketik di form

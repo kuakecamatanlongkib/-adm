@@ -6,7 +6,8 @@
  * Alamat sheet TIDAK ada di repo/situs (keputusan pemilik 1-12-2026): tersimpan di skrip (akun
  * kuakecamatanlongkib@gmail.com). Aplikasi hanya tahu alamat web app (config.js -> rekapCutiUrl), yang
  * menjawab satu NIP sekali tanya, tanpa nama:
- *   {ok, tahun, ada, n2, n1, n, cuti: [{awal, akhir, jumlah}]}
+ *   {ok, tahun, ada, namaCocok, namaMirip, jenis, n2, n1, n, cuti: [{awal, akhir, jumlah}]}
+ * jenis = 'PNS' | 'PPPK' | '' menurut kolom "Pangkat / Golongan" rekap; form menolak Jenis ASN yang berbeda.
  * Kolom N di sheet = 12 dikurangi cuti yang sudah diambil. Sisa N yang ditulis di formulir = sisa SEBELUM
  * cuti yang diajukan (sama dengan contoh formulir): cuti tercatat yang mulai pada/sesudah tanggal mulai
  * cuti ini ditambahkan kembali.
@@ -17,7 +18,7 @@
  *
  * KUARekapCuti.pasang(segarkan)     -> dipanggil saat Formulir Cuti dipilih; segarkan() setiap jawaban tiba.
  * KUARekapCuti.cari(nip, iso, nama) -> {status, ...} (jawaban per NIP+nama disimpan selama halaman terbuka):
- *   'ada' {tahun, n2, n1, n, ditambah:[{awal, akhir, hari}], mirip} | 'tahunBeda' {tahun, tahunData} |
+ *   'ada' {tahun, n2, n1, n, ditambah:[{awal, akhir, hari}], mirip, jenis} | 'tahunBeda' {tahun, tahunData, jenis} |
  *   'namaBeda' (nama tidak cocok dengan NIP) | 'tidakAda' | 'memuat' | 'gagal' | 'mati' (rekapCutiUrl kosong)
  */
 window.KUARekapCuti = (function () {
@@ -85,8 +86,10 @@ window.KUARekapCuti = (function () {
     var d = s.data;
     if (!d.ada) return { status: 'tidakAda' };
     if (d.namaCocok === false) return { status: 'namaBeda' };   // nama & NIP bukan milik orang yang sama
+    // Jenis ASN menurut rekap (tidak bergantung tahun, jadi ikut juga pada 'tahunBeda'); '' = tidak diketahui.
+    var jenis = d.jenis === 'PNS' || d.jenis === 'PPPK' ? d.jenis : '';
     var tahun = +String(tanggalIso || '').slice(0, 4);
-    if (tahun !== d.tahun) return { status: 'tahunBeda', tahun: tahun, tahunData: d.tahun };
+    if (tahun !== d.tahun) return { status: 'tahunBeda', tahun: tahun, tahunData: d.tahun, jenis: jenis };
     var ditambah = [], n = String(d.n == null ? '' : d.n);
     (d.cuti || []).forEach(function (c) {
       // Cuti yang mulai pada/sesudah cuti ini belum terjadi saat mengajukan; tanggal di luar tahun
@@ -101,7 +104,7 @@ window.KUARekapCuti = (function () {
     // mirip: ejaan nama sedikit berbeda dengan rekap (salah ketik kecil / nama tengah kurang); data tetap dipakai,
     // form menampilkan peringatan kuning di bawah kolom Nama (tidak memblokir cetak).
     return { status: 'ada', tahun: d.tahun, n2: String(d.n2 == null ? '' : d.n2), n1: String(d.n1 == null ? '' : d.n1), n: n,
-      ditambah: ditambah, mirip: !!d.namaMirip };
+      ditambah: ditambah, mirip: !!d.namaMirip, jenis: jenis };
   }
 
   return { pasang: pasang, cari: cari };

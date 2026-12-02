@@ -6,9 +6,11 @@
  *   <alamat web app>?nip=199001012020011001&nama=Budi%20Santoso
  * Angka sisa & tanggal cuti HANYA diberikan bila nama & NIP milik orang yang sama (keputusan pemilik
  * 1-12-2026: alamat web app ada di repo publik, jadi NIP saja tidak cukup untuk melihat data cuti):
- *   { ok: true, tahun: 2026, ada: true, namaCocok: true, namaMirip: false, n2: '6', n1: '6', n: '1',
+ *   { ok: true, tahun: 2026, ada: true, namaCocok: true, namaMirip: false, jenis: 'PNS', n2: '6', n1: '6', n: '1',
  *     cuti: [{ awal: '2026-01-02', akhir: '2026-01-02', jumlah: 1 }, ...] }
  *   (namaMirip: true -> ejaan sedikit berbeda, lihat bandingNama; data tetap diberikan)
+ *   (jenis: 'PNS' | 'PPPK' | '' dari kolom "Pangkat / Golongan", lihat jenisDariGolongan; aplikasi menolak
+ *    Jenis ASN yang berbeda)
  *   { ok: true, ada: true, namaCocok: false }       -> nama kosong / tidak cocok: tanpa angka & tanggal
  *   { ok: true, tahun: 2026, ada: false }          -> NIP tidak ada di rekap (staf isi manual)
  *   { ok: false, galat: '...' }                     -> sheet/tab tidak terbaca
@@ -42,7 +44,7 @@ function doGet(e) {
     if (!p) hasil = { ok: true, tahun: rekap.tahun, ada: false };
     else if (banding === 'beda') hasil = { ok: true, ada: true, namaCocok: false };
     else hasil = { ok: true, tahun: rekap.tahun, ada: true, namaCocok: true, namaMirip: banding === 'mirip',
-      n2: p.n2, n1: p.n1, n: p.n, cuti: p.cuti };
+      jenis: p.jenis || '', n2: p.n2, n1: p.n1, n: p.n, cuti: p.cuti };
   } catch (err) {
     hasil = { ok: false, galat: String((err && err.message) || err) };
   }
@@ -55,7 +57,7 @@ function doGet(e) {
 // API cukup izin baca (spreadsheets.readonly). Nilai yang dibaca = teks seperti tampil di sheet.
 function bacaRekap() {
   var id = setelan('SHEET_ID', SHEET_ID), tab = setelan('NAMA_TAB', NAMA_TAB);
-  var kunci = 'rekap3:' + id + ':' + tab;   // ganti file/tab -> langsung dibaca ulang
+  var kunci = 'rekap4:' + id + ':' + tab;   // ganti file/tab -> langsung dibaca ulang (rekap4: ada `jenis`)
   var cache = CacheService.getScriptCache();
   var simpan = cache.get(kunci);
   if (simpan) return JSON.parse(simpan);
@@ -125,21 +127,33 @@ function jarakEjaan(a, b) {
   return d[a.length][b.length];
 }
 
+// Kolom "Pangkat / Golongan" -> jenis ASN. PNS memakai golongan ruang dengan garis miring ("III/a", juga
+// "Penata Muda (III/a)"); PPPK hanya angka Romawi ("IX", "V", "Golongan IX"). Lainnya '' (tidak diperiksa).
+// Rekap 1-12-2026: 24 "x/y" semuanya NIP PNS, 40 Romawi semuanya NI PPPK (kode "21").
+function jenisDariGolongan(s) {
+  var t = bersih(s).toUpperCase();
+  if (/\b(IV|III|II|I)\s*\/\s*[A-E]\b/.test(t)) return 'PNS';
+  t = t.replace(/^GOL(ONGAN)?\.?\s*/, '');
+  if (/^[IVX]+$/.test(t)) return 'PPPK';
+  return '';
+}
+
 // "2/1/2026" atau "29/01/2026" (hari/bulan/tahun) -> "2026-01-02"
 function iso(s) {
   var m = String(s || '').trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
   return m ? m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2) : null;
 }
 
-// Sama dengan assets/rekap-cuti.js (olah): baris judul berisi NIP, (N2), (N1), "... <tahun> Berjalan (N)";
+// Baris judul berisi NIP, Nama, Pangkat / Golongan, (N2), (N1), "... <tahun> Berjalan (N)";
 // baris pegawai = NIP 18 digit; baris lanjutan (tanpa NIP) = cuti tambahan pegawai di atasnya.
 function olah(baris) {
-  var kNip = -1, kNama = -1, kN2 = -1, kN1 = -1, kN = -1, tahun = 0, mulai = 0, b, k;
+  var kNip = -1, kNama = -1, kGol = -1, kN2 = -1, kN1 = -1, kN = -1, tahun = 0, mulai = 0, b, k;
   for (b = 0; b < baris.length && kN === -1; b++) {
     for (k = 0; k < baris[b].length; k++) {
       var t = bersih(baris[b][k]);
       if (/^NIP$/i.test(t)) kNip = k;
       else if (/^Nama$/i.test(t)) kNama = k;
+      else if (/Pangkat|Golongan/i.test(t)) kGol = k;
       else if (/\(N\s*-?\s*2\)/i.test(t)) kN2 = k;
       else if (/\(N\s*-?\s*1\)/i.test(t)) kN1 = k;
       else if (/Berjalan/i.test(t)) { kN = k; tahun = +((t.match(/(\d{4})/) || [])[1] || 0); }
@@ -152,6 +166,7 @@ function olah(baris) {
     var row = baris[r], nip = bersih(row[kNip]).replace(/\D/g, '');
     if (nip.length === 18) {
       kini = pegawai[nip] = { n2: bersih(row[kN2]), n1: bersih(row[kN1]), n: bersih(row[kN]), cuti: [],
+        jenis: kGol === -1 ? '' : jenisDariGolongan(row[kGol]),
         token: kNama === -1 ? [] : tokenNama(row[kNama]) };   // kata inti nama: hanya untuk namaCocok, tidak dikirim
     } else if (bersih(row[1]) || bersih(row[0])) {
       kini = null;   // judul kelompok (mis. "KUA Kecamatan Penanggalan")

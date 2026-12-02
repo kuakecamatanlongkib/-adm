@@ -340,7 +340,8 @@
       var def = FIELDS[key];
       if (!def || !def.periksaUlang || !def.validate || tersembunyi(key)) return;
       var v = readField(def, key);
-      if (v) showError(key, def.validate(v, data || (data = collectData(tpl))));
+      if (!v || (def.maxlength && v.length < def.maxlength)) return;   // kosong / masih diketik (NIP)
+      showError(key, def.validate(v, data || (data = collectData(tpl))));
     });
   }
 
@@ -662,7 +663,8 @@
       if (!dariSendiri && def.periksaLangsung.indexOf(asal) === -1) return;
       var v = readField(def, key);
       if (!v) return;
-      if (dariSendiri && e.type === 'input' && def.maxlength && v.length < def.maxlength) return;   // masih mengetik
+      // Masih mengetik kolom ini, atau mengetik di kolom pemicu (Nama) sementara kolom ini belum lengkap.
+      if (e.type === 'input' && def.maxlength && v.length < def.maxlength) return;
       var msg = def.validate ? def.validate(v, collectData(tpl)) : null;
       showError(key, msg);
     });

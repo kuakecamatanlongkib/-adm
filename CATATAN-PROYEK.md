@@ -2,16 +2,6 @@
 
 Dokumen ini merangkum apa yang sudah dikerjakan agar mudah dilanjutkan suatu saat nanti.
 
-## Bug terbuka (baca sebelum mengerjakan apa pun)
-1. **Formulir Cuti menerima Jenis ASN PPPK dengan NIP PNS** (dilaporkan pemilik 1-12-2026, belum diperbaiki).
-   Ulangi: isi Nama & NIP PNS dengan benar (Jenis ASN = PNS), lalu ganti Jenis ASN ke PPPK. Tidak ada tanda
-   merah; kolom TMT PPPK muncul, masa kerja dihitung dari TMT ketikan (bukan NIP), surat bisa dicetak dengan
-   status ASN salah. Penyebab: `cekNipPns()` (`assets/templates.js`) hanya menolak arah sebaliknya (PNS + NI PPPK).
-   Usulan perbaikan: (a) dari NIP, PPPK + digit 13-14 = bulan sah (01-12) ditolak "Ini NIP PNS. Pilih Jenis ASN
-   PNS." (di rekap semua NI PPPK berkode "21"); (b) lebih pasti, Apps Script mengirim `jenis` dari kolom
-   "Pangkat / Golongan" rekap ("III/a" = PNS, angka Romawi = PPPK) bila nama & NIP cocok, lalu aplikasi menolak
-   Jenis ASN yang berbeda. Setelah diperbaiki & diuji dua arah lewat MCP, hapus butir ini.
-
 ## Apa ini
 Aplikasi web statis untuk membuat **surat pengantar KUA Kecamatan Longkib**.
 Berjalan **sepenuhnya di browser** (tanpa server), dipakai seimbang dari komputer dan HP.
@@ -243,8 +233,10 @@ mengikuti PMA dan tidak boleh "dipercantik".
 - `validate(v, d)` → kembalikan pesan error atau null (mis. NIK 16 digit); `d` = seluruh isian form,
   untuk aturan yang bergantung kolom lain (tanggal selesai cuti >= mulai, NIP PNS vs Jenis ASN)
 - `periksaLangsung: ['kolomPemicu']` → `validate` dijalankan tanpa menunggu Cetak: saat isi lengkap
-  (sepanjang `maxlength`), saat kursor meninggalkan kolom, dan saat kolom pemicu berubah (NIP ← Jenis ASN;
+  (sepanjang `maxlength`), saat kursor meninggalkan kolom, dan saat kolom pemicu berubah (NIP ← Jenis ASN, Nama;
   Sampai Tanggal ← Mulai Tanggal). Kolom kosong tetap menunggu Cetak (`periksaLangsung()` di `app.js`).
+- `periksaUlang: true` → kolom yang sudah terisi lengkap diperiksa lagi saat data luar tiba (jawaban rekap cuti:
+  Nama vs NIP, Jenis ASN vs rekap).
 - `type: 'info'` + `isi(d)` → bukan isian: kotak keterangan hasil hitungan `{teks, rincian, peringatan, redup}`,
   dihitung ulang setiap form berubah (`perbaruiInfo()`); nilainya tidak dikirim ke surat (Lamanya Cuti).
   `label: ''` → tanpa judul (keterangan sumber sisa cuti).
@@ -540,7 +532,24 @@ pengguna tidak mahir komputer).
       sebelum tanggal surat).
     - **Penjagaan PNS + NIP PPPK** (`cekNipPns()`): kolom NIP langsung merah saat digit ke-18 diketik atau
       Jenis ASN diganti (`periksaLangsung`): "Bukan NIP PNS. Pilih Jenis ASN PPPK." (pesan ringkas, permintaan
-      pemilik). Kebalikannya (PPPK + NIP PNS) tidak dijaga: aturan kode NI PPPK tidak ada di sumber resmi.
+      pemilik).
+    - **Penjagaan Jenis ASN lewat rekap** (`cekJenisRekap()`, perbaikan bug yang dilaporkan pemilik 1-12-2026:
+      nama & NIP PNS benar lalu Jenis ASN diganti PPPK tetap bisa dicetak). Pilihan pemilik: cara (b), dari rekap,
+      bukan dari kode NIP (aturan kode NI PPPK tidak ada di sumber resmi). Apps Script v7 mengirim `jenis` dari
+      kolom **"Pangkat / Golongan"** (`jenisDariGolongan`: "III/a" / "Penata Muda (III/a)" = PNS, angka Romawi
+      "IX" / "Golongan V" = PPPK, lainnya kosong), **hanya bila nama & NIP cocok**. Jenis ASN berbeda → kolom NIP
+      merah "Di rekap cuti pegawai ini PNS. Pilih Jenis ASN PNS." (atau PPPK), Cetak ditolak. Diperiksa langsung
+      saat Jenis ASN / Nama diganti dan saat jawaban rekap tiba (`periksaLangsung: ['jenisAsn', 'nama']`,
+      `periksaUlang`). NIP tidak ada di rekap, rekap tak terbaca, atau nama tidak cocok → tidak diperiksa
+      (penjagaan `cekNipPns` tetap berlaku). Rekap 2-12-2026: 65 pegawai, 25 "x/y" semuanya NIP PNS, 40 Romawi
+      semuanya NI PPPK ("21"); web app menjawab `jenis` benar 65/65, tidak ada `jenis` untuk nama salah/kosong.
+      Diuji lewat Chrome DevTools MCP: PNS → PPPK merah & Cetak ditolak (satu-satunya kolom merah), kembali PNS →
+      tercetak, masa kerja dari NIP; PPPK → PNS merah ("Bukan NIP PNS"); nama orang lain → hanya Nama merah;
+      nama dikembalikan → NIP merah lagi tanpa menunggu; NIP belum lengkap tidak merah saat mengetik Nama.
+      Uji `uji-akhir.mjs` 42/42 lulus, 10 surat lain identik (20/20).
+    - `periksaLangsung` (app.js): kolom bermaxlength (NIP) yang belum lengkap tidak diperiksa pada event `input`,
+      baik dari kolom itu sendiri maupun kolom pemicu (Nama); diperiksa saat kolom ditinggalkan (`change`) atau
+      Cetak. `periksaUlang` juga melewati kolom yang belum lengkap.
     - **Jabatan** dropdown berkelompok: Penghulu / Penyuluh Agama Islam (Ahli Pertama sampai Ahli Utama,
       "Penghulu - Ahli Pertama") dan Penata Layanan Operasional ("Penatapa" di pesan = salah ketik).
     - **Lamanya cuti otomatis** (tidak diketik; `lamaCuti()` → `KUAUtil.hariKerja`): hari kerja Senin-Jumat
@@ -708,7 +717,7 @@ Web app yang menjawab sisa cuti per NIP untuk Formulir Cuti (dibuat 1-12-2026 le
   layanan lanjutan **Sheets API** (`SpreadsheetApp.openById` menuntut izin baca-tulis, sengaja dihindari).
   Web app: jalan sebagai pemilik, akses "siapa saja"; jawaban disimpan sementara 5 menit (CacheService).
   Angka & tanggal cuti hanya untuk pasangan nama + NIP yang cocok (v5); NIP tak terdaftar dijawab `ada:false`.
-  Riwayat deploy: v1 SpreadsheetApp (gagal: perlu izin tulis), v2 Sheets API, v3 Properti Skrip, v4 namaCocok, v5 wajib nama, v6 nama mirip (salah ketik kecil).
+  Riwayat deploy: v1 SpreadsheetApp (gagal: perlu izin tulis), v2 Sheets API, v3 Properti Skrip, v4 namaCocok, v5 wajib nama, v6 nama mirip (salah ketik kecil), v7 `jenis` (PNS/PPPK) dari kolom Pangkat / Golongan (2-12-2026; kunci cache `rekap4`).
 - **File rekap berganti:** editor skrip > Setelan Project > Properti Skrip > `SHEET_ID` = ID file baru (dan
   `NAMA_TAB` bila nama tab bukan "KUA") > Simpan. Tanpa deploy ulang; alamat web app & aplikasi tetap.
   Diuji 1-12-2026 (pemilik mengubah setelan di Chrome biasa, hasil diperiksa lewat MCP di situs live): `NAMA_TAB` =

@@ -280,19 +280,20 @@ window.KUA_FIELDS = {
   // NIP PNS dan NI PPPK sama-sama 18 digit; di surat keduanya berlabel "NIP" (seperti contoh dari KUA).
   // validate(v, d): d = seluruh isian form. Formulir cuti (ada jenisAsn): bila Jenis ASN = PNS,
   // digit tahun & bulan pengangkatan diperiksa (masa kerja dihitung dari situ), sehingga NI PPPK
-  // yang terpilih sebagai PNS tertolak. `periksaLangsung`: diperiksa begitu 18 digit selesai
-  // diketik dan setiap Jenis ASN diganti, tanpa menunggu tombol Cetak (lihat app.js).
+  // yang terpilih sebagai PNS tertolak. Arah sebaliknya (PPPK + NIP PNS) dijaga lewat rekap cuti
+  // (cekJenisRekap). `periksaLangsung`: diperiksa begitu 18 digit selesai diketik, setiap Jenis ASN
+  // atau Nama diganti, dan (`periksaUlang`) saat jawaban rekap tiba, tanpa menunggu tombol Cetak (app.js).
   nipPegawai: {
     label: 'NIP', type: 'text', required: true, half: true, inputmode: 'numeric', maxlength: 18,
     placeholder: '18 digit (PNS maupun PPPK)',
-    periksaLangsung: ['jenisAsn'],
+    periksaLangsung: ['jenisAsn', 'nama'], periksaUlang: true,
     // Formulir cuti: terkunci sampai Jenis ASN dipilih (permintaan pemilik). Surat tanpa kolom
     // jenisAsn (Surat Tugas) tidak terpengaruh.
     aktifBila: { kolom: 'jenisAsn', placeholder: 'Pilih Jenis ASN dulu' },
     validate: function (v, d) {
       if (!/^\d{18}$/.test(v)) return 'NIP harus 18 digit angka.';
-      if (d && d.jenisAsn === 'PNS') return cekNipPns(v);
-      return null;
+      if (d && polos(d.jenisAsn) === 'PNS') { var m = cekNipPns(v); if (m) return m; }
+      return cekJenisRekap(d);
     }
   },
   // Satu daftar berkelompok: PNS (pangkat + golongan ruang) dan PPPK (golongan saja, tanpa pangkat).
@@ -565,6 +566,16 @@ function rekapSisaCuti(d) {
   if (!/^\d{18}$/.test(String(d.nipPegawai || '')) || !String(d.nama || '').trim()) return { status: 'nip' };
   return KUARekapCuti.cari(d.nipPegawai, d.tglMulaiCuti || d.tanggal || KUAUtil.todayISO(), d.nama);
 }
+// Formulir cuti: Jenis ASN harus sama dengan rekap cuti (kolom "Pangkat / Golongan": "III/a" = PNS,
+// "IX" = PPPK). Hanya bila nama & NIP cocok dengan rekap; NIP tidak ada di rekap, rekap tak terbaca,
+// atau golongan tidak dikenali -> tidak diperiksa.
+function cekJenisRekap(d) {
+  if (!d || d.__t !== 'formulir-cuti') return null;
+  var jenis = polos(d.jenisAsn), r = rekapSisaCuti(d);
+  if (!jenis || !r || !r.jenis || r.jenis === jenis) return null;
+  return 'Di rekap cuti pegawai ini ' + r.jenis + '. Pilih Jenis ASN ' + r.jenis + '.';
+}
+
 // Keterangan ringkas di atas kolom sisa cuti.
 function infoSisaCuti(d) {
   var r = rekapSisaCuti(d) || { status: 'mati' };
