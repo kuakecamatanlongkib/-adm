@@ -201,6 +201,18 @@ mengikuti PMA dan tidak boleh "dipercantik".
 - **Uji HP** (emulasi Chrome + sentuhan asli lewat `Input.dispatchTouchEvent`; `synthesizeTapGesture`
   tidak menghasilkan `click` di headless): 320/340/360/390/412 px tanpa gulir horizontal, isian 16 px,
   tombol 44 px, target sentuh kalender >= 36-40 px. Belum diuji di perangkat fisik / Safari asli.
+- **Uji HP lewat Chrome DevTools MCP** (2-12-2026, situs live, emulasi layar sentuh + identitas browser HP,
+  diketuk & diketik di Chrome yang ditonton pemilik): Android 360 x 800 → pilih Formulir Cuti, isi semua kolom
+  dengan ketukan, kalender muat (hari 37 x 40 px), sisa cuti dari rekap 0/6/1, lamanya 5 hari kerja; PNS → PPPK
+  → NIP merah (pesan satu baris) dan **Pratinjau Surat ditolak** (tab tidak terbuka); kembali PNS → tab surat
+  terbuka: A4 utuh selebar layar, isi lengkap, bilah "Kembali" / "Cetak Surat" 44 px, petunjuk cubit; Cetak
+  Surat memanggil dialog cetak 1x (tanpa pengingat F4); Kembali menutup tab, isian form utuh. 320 x 640: 11
+  surat tanpa gulir horizontal, tidak ada kolom keluar tepi, menu jenis surat & 27 kalender muat, tombol utama
+  148 x 44. iPhone 390 x 844 (identitas Safari iOS, mesin tetap Chrome): Format Srikandi → tab surat dengan
+  "Unduh PDF" → PDF sah 1 halaman (113 KB, nama file benar, kode Srikandi ada; unduhan dicegat, tidak disimpan).
+  Catatan uji: ketukan MCP pada kolom yang tertutup bilah tombol bawah mengenai bilah itu (staf sungguhan
+  menggulir dulu). **Tetap belum diuji di HP fisik / Safari asli** (mesin WebKit, unduhan blob di iOS, keyboard
+  layar menutupi kolom).
 
 ### Properti sebuah template
 ```
