@@ -606,7 +606,16 @@ pengguna tidak mahir komputer).
       sungguhan, file://, HP 320 px). Juga diuji lewat **Chrome DevTools MCP** (klik & ketik di Chrome yang
       bisa ditonton pemilik) untuk 30 aturan pemilik; PDF A4 1
       halaman; ke-10 surat lama identik dengan versi sebelumnya (dengan & tanpa Srikandi, Plh diketik). Sorotan
-      26 kolom tanggal di 11 surat tepat di teks tanggalnya. Belum lewat MCP browser (tidak tersambung).
+      26 kolom tanggal di 11 surat tepat di teks tanggalnya (skrip, `focus()`).
+    - **Sorotan kolom tanggal lewat Chrome DevTools MCP** (2-12-2026, situs live, klik sungguhan pada kolom
+      tanggal, yang juga membuka kalender): 27 kolom di 11 surat (26 + TMT PPPK) semuanya lulus, sorotan tepat di
+      teks tanggalnya ("24 Agustus 2026", "3 September 2026", "7 Agustus 1988") dan terlihat di pratinjau. TMT PPPK
+      tidak tercetak sebagai tanggal, sorotannya di hasil hitungan Masa Kerja ("03 Tahun 04 Bulan"), sesuai.
+      Memilih tanggal lewat kalender (klik angka 11) → sorotan pindah ke "11 September 2026", kalender tertutup,
+      lamanya cuti ikut berubah. Pratinjau digulir ke bawah lalu klik Tanggal Surat → pratinjau menggulir naik
+      sendiri (635 → 0), sorotan terlihat. Catatan uji: jendela Chrome MCP di laptop ini hanya ±638 px CSS
+      (skala 150%), jadi tampilan lebar diuji dengan emulasi 1366 px; kolom di bawah bilah tombol yang menempel
+      di bawah layar perlu digulir dulu sebelum diklik (klik MCP tanpa gulir mengenai tombol Cetak).
 
 ### Properti khusus tata letak formulir (dipakai N7)
 - `formLayout: true` → kop teks rata tengah tanpa logo/garis (bukan kop 3 kolom standar).
